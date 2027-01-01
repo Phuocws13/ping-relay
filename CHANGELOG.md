@@ -2,6 +2,12 @@
 
 All notable project changes are recorded here.
 
+## [0.7.0] - 2027-01-01
+
+- Added service-owned background location-history collection, so reports are recorded while the dashboard is closed.
+- The collector starts with the PingRelay service only when history is enabled, checks the configured provider at the Automatic refresh interval, and responds immediately to settings changes.
+- Preserved unique-report deduplication, configured retention, private history-file permissions, and the exclusion of simulated TEST reports.
+
 ## [0.6.0] - 2027-01-01
 
 - Added finite numeric coordinate validation, stricter metadata/timestamp checks, UTF-8 and 64 KiB bridge file checks, and atomic private JSON bridge writes.
