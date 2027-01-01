@@ -499,7 +499,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
 
                 # Always perform the password derivation, even for an unknown username.
                 password_ok = verify_dashboard_password(password, dashboard_password_hash)
-                username_ok = hmac.compare_digest(username, dashboard_username)
+                username_ok = hmac.compare_digest(username.encode("utf-8"), dashboard_username.encode("utf-8"))
                 if not (password_ok and username_ok):
                     attempts.append(now)
                     shared["login_failures"][client_ip] = attempts
