@@ -28,6 +28,7 @@ from .backups import BackupError, create_backup, list_backups, resolve_backup_di
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
+from .findmy_readiness import get_findmy_readiness
 from .models import LocationError
 from .history import (
     clear_location_history,
@@ -670,6 +671,7 @@ def _diagnostics_snapshot(
             "started_at": service_started_at,
             "uptime_seconds": max(0, int(time.monotonic() - service_started_monotonic)),
         },
+        "findmy_readiness": get_findmy_readiness(),
         "provider": {
             "label": provider_label,
             "adapter_state": adapter_state,

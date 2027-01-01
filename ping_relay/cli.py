@@ -44,6 +44,7 @@ def _parser() -> argparse.ArgumentParser:
     send.add_argument("--force-stale", action="store_true", help="Override stale-location blocking; use only after reviewing the age")
 
     commands.add_parser("status", help="Show non-sensitive service readiness")
+    commands.add_parser("findmy-check", help="Check local Find My library readiness without signing in or contacting Apple")
     commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
     commands.add_parser("setup-login", help="Set the dashboard username and password hash in .env")
     commands.add_parser("backup", help="Create and verify a protected backup of config and application data")
@@ -267,6 +268,21 @@ def _setup_login(root: Path) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if args.command == "findmy-check":
+        from .findmy_readiness import get_findmy_readiness
+
+        readiness = get_findmy_readiness()
+        print("PingRelay Find My readiness")
+        print(f"Optional library: {readiness['package_version']}")
+        print(f"Readiness: {str(readiness['state']).replace('_', ' ')}")
+        print(f"Details: {readiness['message']}")
+        print("Apple sign-in: not attempted")
+        print("Network requests: none")
+        print("Account/session files: not inspected")
+        print("Accessory key material: not inspected")
+        print("Live Find My adapter: not implemented; active provider unchanged")
+        return 0
+
     if args.command == "backup-list":
         return _run_backup_list(args)
     if args.command == "backup-verify":

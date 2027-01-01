@@ -4,12 +4,12 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.5.2.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.6.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
 - Full-viewport, Google Maps-inspired map workspace with one menu button, a floating coordinate search, compact Tracker/History/Activity shortcuts, and an on-demand details drawer on desktop and mobile.
-- Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
+- Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, local Find My library readiness, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap street tiles by default and optional Esri World Imagery satellite tiles from Esri's documented `server.arcgisonline.com` endpoint, with current provider attribution that follows the selected layer.
@@ -21,6 +21,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
+- Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX waypoints; GPX does not connect observations into an inferred route.
 - Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
 - Stale-location policy: warn when sending, or block sending.
@@ -115,7 +116,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.5.2) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.6.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -261,6 +262,10 @@ The archived v0.1.0 source intentionally preserves the historical source as it e
 ## Find My integration status
 
 The Apple Find My integration for the selected 45297 / CM816 accessory remains a future task. The current provider interface accepts a validated JSON report; do not describe the tracker as connected until a real report is retrieved and verified.
+
+Run `./ping-relay findmy-check` to inspect the locally installed optional FindMy.py package version. This is deliberately a **local-only preflight**: it does not load `.env`, sign in to Apple, contact Apple servers, inspect account/session files, or read accessory key material. The authenticated Diagnostics panel shows the same non-sensitive readiness summary.
+
+As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. That release has a reported Apple token/report-fetch compatibility issue tracked upstream, and the proposed fix has not yet merged. PingRelay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [upstream issue #278](https://github.com/malmeloo/FindMy.py/issues/278) and [upstream fix PR #279](https://github.com/malmeloo/FindMy.py/pull/279).
 
 Research references:
 - https://github.com/malmeloo/FindMy.py
