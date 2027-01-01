@@ -326,7 +326,14 @@
         ? api("/api/refresh", { method: "POST", body: JSON.stringify({}) })
         : api("/api/status");
       const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
-      const locationHistory = await api("/api/location-history");
+      let locationHistory;
+      try {
+        locationHistory = await api("/api/location-history");
+      } catch (error) {
+        if (error.message === "Unauthorized") throw error;
+        locationHistory = { enabled: false, retention_days: 7, entries: [] };
+        if (showErrors) showToast("Location history is temporarily unavailable.", "error");
+      }
       renderStatus(status);
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
@@ -395,6 +402,13 @@
         api("/api/status"),
         api("/api/history")
       ]);
+      let locationHistory;
+      try {
+        locationHistory = await api("/api/location-history");
+      } catch (error) {
+        if (error.message === "Unauthorized") throw error;
+        locationHistory = { enabled: false, retention_days: 7, entries: [] };
+      }
       if (!authenticated) return;
 
       const shell = $("appShell");
@@ -405,6 +419,7 @@
 
       renderStatus(status);
       renderHistory(history.events);
+      renderLocationHistory(locationHistory);
       setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
