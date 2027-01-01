@@ -805,7 +805,7 @@
   function diagnosticTone(state) {
     if (["online", "available", "sent", "healthy", "writable", "collecting", "configured", "readable", "tailscale_configured"].includes(state)) return "good";
     if (["unavailable", "failed", "not_writable", "low_space", "invalid"].includes(state)) return "bad";
-    if (["stale", "test", "waiting", "backup_pending", "not_checked", "not_implemented", "needs_setup", "missing", "not_sent", "worker_stopped", "loopback", "warning"].includes(state)) return "warn";
+    if (["stale", "test", "waiting", "backup_pending", "not_checked", "not_implemented", "needs_setup", "missing", "not_sent", "worker_stopped", "loopback", "warning", "dependency_missing", "known_compatibility_risk", "unverified", "metadata_unavailable"].includes(state)) return "warn";
     return "neutral";
   }
 
@@ -821,6 +821,8 @@
       configured: "Configured", needs_setup: "Needs setup", collecting: "Collecting",
       disabled: "Disabled", worker_stopped: "Worker stopped", loopback: "Loopback only",
       tailscale_configured: "Tailscale IP configured", private_interface: "Specific interface",
+      dependency_missing: "Not installed", known_compatibility_risk: "Compatibility risk",
+      unverified: "Not verified", metadata_unavailable: "Unable to inspect",
       backup_pending: "First backup pending", snapshot_present: "Snapshot found (verify before restore)"
     };
     return labels[state] || String(state || "Unknown").replaceAll("_", " ");
@@ -843,6 +845,7 @@
     const network = data.network || {};
     const history = data.history || {};
     const backups = data.backups || {};
+    const findmy = data.findmy_readiness || {};
     const lastAttempt = email.last_attempt || {};
     let providerState = provider.state || "not_checked";
     if (provider.adapter_state === "not_implemented") providerState = "not_implemented";
@@ -894,6 +897,13 @@
         ["Started", formatDiagnosticTime(service.started_at)]
       ]),
       diagnosticCard("Location provider", providerState, provider.message || "No provider status has been recorded.", providerRows),
+      diagnosticCard("Find My readiness", findmy.state || "unverified", findmy.message || "Local Find My package readiness has not been checked.", [
+        ["Optional library", findmy.package_version || "Not inspected"],
+        ["Apple sign-in", findmy.authentication_attempted ? "Attempted" : "Not attempted"],
+        ["Network requests", findmy.network_checked ? "Performed" : "None"],
+        ["Account/session files", findmy.account_session_state || "Not inspected"],
+        ["Accessory key material", findmy.accessory_key_state || "Not inspected"]
+      ]),
       diagnosticCard("Email delivery", email.state || "needs_setup",
         email.credentials_configured
           ? "SMTP credentials are configured. Connectivity is assessed only when an email is sent."
