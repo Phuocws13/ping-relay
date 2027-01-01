@@ -1032,3 +1032,401 @@ html, body { width:100%; height:100%; overflow:hidden; background:#eaf1eb; }
 @media (prefers-reduced-motion:reduce) {
   .map-side-button, .mobile-sheet-peek, .sidebar { transition:none !important; }
 }
+
+
+/* PingRelay 1.5.2 — consistent, readable typography. */
+:root {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --type-micro: 10.5px;
+  --type-caption: 12px;
+  --type-secondary: 13px;
+  --type-body: 14px;
+  --type-body-large: 15px;
+  --type-section: 16px;
+  --type-heading: 22px;
+  font-family: var(--font-sans);
+}
+body {
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: 1.55;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+button, input, textarea, select {
+  font-family: var(--font-sans);
+  letter-spacing: inherit;
+}
+.brand strong {
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.brand small {
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.section-kicker, .micro-label, .dialog-kicker {
+  font-size: var(--type-micro);
+  line-height: 1.35;
+  font-weight: 750;
+  letter-spacing: .095em;
+}
+.device-copy strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.device-copy span {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.section-heading {
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.freshness-pill {
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 750;
+  letter-spacing: .035em;
+}
+.location-address {
+  font-size: 23px;
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.muted-copy {
+  font-size: 13px;
+  line-height: 1.58;
+}
+.coordinates-box strong {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.detail-row {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.detail-row span, .report-details .detail-row span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.detail-row strong, .report-details .detail-row strong {
+  max-width: 62%;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.primary-action strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.primary-action small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.text-button {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.empty-activity {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.activity-copy strong {
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.activity-copy span {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.connection-status {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.footer-button {
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.version-label {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.map-search input {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.map-category {
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.map-layer-menu-title {
+  font-size: 11px;
+  line-height: 1.35;
+  letter-spacing: .075em;
+}
+.map-layer-option strong {
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.map-layer-option small {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.map-empty-state strong {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.map-empty-state span {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.map-attribution-note {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.map-bottom-copy strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.map-bottom-copy small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.history-date-field {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.history-date-field input {
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.history-apply, .history-play-button {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.history-preset, .history-export-button {
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.history-route-stats {
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.history-time-label {
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.history-route-note {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.history-point-copy strong {
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.history-point-copy small {
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.history-point-action {
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.activity-summary {
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.activity-summary-meta {
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+.diagnostics-heading h2 {
+  font-size: var(--type-heading);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.diagnostics-heading p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.diagnostics-toolbar span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.diagnostic-card-heading h3 {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.diagnostic-card>p {
+  min-height: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.diagnostic-state {
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 750;
+}
+.diagnostic-detail span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.diagnostic-detail strong {
+  max-width: 68%;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.diagnostics-loading {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.diagnostics-note {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.dialog-card h1, .dialog-card h2 {
+  font-size: clamp(21px, 1.25rem + .35vw, 24px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.dialog-card p {
+  font-size: 13.5px;
+  line-height: 1.58;
+}
+.dialog-card label {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.dialog-card input, .dialog-card textarea, .dialog-card select {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.form-error, .settings-error {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dialog-footnote {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.secondary-button, .primary-button {
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.settings-heading h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.settings-group h3 {
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.input-suffix {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.settings-hint {
+  font-size: 12px !important;
+  line-height: 1.55;
+}
+.readonly-row {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.toast {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mobile-peek-copy strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.mobile-peek-copy small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.auth-card .dialog-kicker {
+  font-size: var(--type-micro);
+  line-height: 1.35;
+  letter-spacing: .095em;
+}
+.auth-card .dialog-footnote {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .map-search input {
+    font-size: 16px;
+  }
+  .map-category {
+    font-size: 11.5px;
+  }
+  .sidebar-scroll {
+    padding-top: 16px;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  .location-address {
+    font-size: 21px;
+  }
+  .dialog-card input, .dialog-card textarea, .dialog-card select {
+    font-size: 16px;
+  }
+  .history-date-field input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 390px) {
+  .map-search input {
+    font-size: 16px;
+  }
+  .location-address {
+    font-size: 20px;
+  }
+}

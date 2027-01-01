@@ -564,5 +564,23 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
 
 
+    def test_dashboard_uses_consistent_readable_typography(self):
+        self.assertIn("--type-body: 14px", self.css)
+        self.assertIn("--type-caption: 12px", self.css)
+        self.assertIn("--type-section: 16px", self.css)
+        self.assertIn("font-family: var(--font-sans)", self.css)
+        self.assertIn(".history-point-copy small", self.css)
+        self.assertIn(".diagnostic-detail span", self.css)
+        self.assertIn(".settings-hint", self.css)
+        self.assertIn(".dialog-card input", self.css)
+        self.assertIn(".auth-card .dialog-kicker", self.css)
+        self.assertIn(".auth-card .dialog-footnote", self.css)
+        self.assertIn(".mobile-peek-copy small", self.css)
+        self.assertIn("font-size: 16px", self.css)
+        self.assertIn("line-height: 1.55", self.css)
+        self.assertIn("font-variant-numeric: tabular-nums", self.css)
+
+
+
 if __name__ == "__main__":
     unittest.main()
