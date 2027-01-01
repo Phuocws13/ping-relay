@@ -26,6 +26,9 @@
   let mapLibraryPromise = null;
   let marker = null;
   let searchMarker = null;
+  let streetLayer = null;
+  let satelliteLayer = null;
+  let activeBaseLayer = "street";
   let lastMapReportAt = null;
   let lastMarkerState = null;
   let refreshTimer = null;
@@ -102,6 +105,8 @@
     $("settingsOverlay").classList.add("hidden");
     $("deviceName").textContent = "Private tracker";
     $("deviceSubtitle").textContent = "Sign in to view tracker status";
+    $("mobilePeekTitle").textContent = "Tracker details";
+    $("mobilePeekSummary").textContent = "Sign in to view the latest report";
     $("locationHeadline").textContent = "Private dashboard is locked";
     $("locationMessage").textContent = "Sign in to view the latest location report.";
     $("coordinatesBox").hidden = true;
@@ -137,6 +142,10 @@
     }
     marker = null;
     searchMarker = null;
+    streetLayer = null;
+    satelliteLayer = null;
+    activeBaseLayer = "street";
+    closeMapLayersMenu();
 
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
@@ -195,12 +204,51 @@
       return;
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    streetLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
-    L.control.zoom({ position: "bottomright" }).addTo(map);
+    });
+    satelliteLayer = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+    });
+    streetLayer.addTo(map);
+    activeBaseLayer = "street";
+    $("mapLayersButton").disabled = false;
+    updateMapLayerSelection();
     setTimeout(() => map && map.invalidateSize(), 100);
+  }
+
+  function updateMapLayerSelection() {
+    document.querySelectorAll("[data-map-layer]").forEach((button) => {
+      const selected = button.dataset.mapLayer === activeBaseLayer;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    const button = $("mapLayersButton");
+    if (button) {
+      const label = activeBaseLayer === "satellite" ? "Map layer: Satellite" : "Map layer: Street";
+      button.title = label;
+      button.setAttribute("aria-label", label + ". Choose map layer");
+    }
+  }
+
+  function closeMapLayersMenu() {
+    const menu = $("mapLayersMenu");
+    const button = $("mapLayersButton");
+    if (menu) menu.hidden = true;
+    if (button) button.setAttribute("aria-expanded", "false");
+  }
+
+  function setMapLayer(name) {
+    if (!map || !streetLayer || !satelliteLayer || !["street", "satellite"].includes(name)) return;
+    const nextLayer = name === "satellite" ? satelliteLayer : streetLayer;
+    const currentLayer = activeBaseLayer === "satellite" ? satelliteLayer : streetLayer;
+    if (currentLayer !== nextLayer && map.hasLayer(currentLayer)) map.removeLayer(currentLayer);
+    if (!map.hasLayer(nextLayer)) nextLayer.addTo(map);
+    activeBaseLayer = name;
+    updateMapLayerSelection();
+    closeMapLayersMenu();
   }
 
   function freshnessStyle(state) {
@@ -284,6 +332,15 @@
       if (marker && map) { map.removeLayer(marker); marker = null; }
       lastMapReportAt = null;
       lastMarkerState = null;
+    }
+    const peekTitle = $("mobilePeekTitle");
+    const peekSummary = $("mobilePeekSummary");
+    if (report) {
+      peekTitle.textContent = location.state === "stale" ? "Last known position" : (location.state === "test" ? "Test report" : "Latest location report");
+      peekSummary.textContent = "Reported " + report.age_text + " · Tap for details";
+    } else {
+      peekTitle.textContent = location.state === "unavailable" ? "Location source unavailable" : "Waiting for a report";
+      peekSummary.textContent = location.message || "Tap for tracker details and activity";
     }
   }
 
@@ -973,6 +1030,34 @@
     }
   });
 
+  $("mapLayersButton").addEventListener("click", () => {
+    const menu = $("mapLayersMenu");
+    const opening = menu.hidden;
+    menu.hidden = !opening;
+    $("mapLayersButton").setAttribute("aria-expanded", String(opening));
+  });
+  document.querySelectorAll("[data-map-layer]").forEach((button) => {
+    button.addEventListener("click", () => setMapLayer(button.dataset.mapLayer));
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest(".map-layers-control")) {
+      closeMapLayersMenu();
+    }
+  }, { passive: true });
+  $("mapZoomIn").addEventListener("click", () => { if (map) map.zoomIn(); });
+  $("mapZoomOut").addEventListener("click", () => { if (map) map.zoomOut(); });
+  $("mobileSheetPeek").addEventListener("click", () => setDrawerOpen(true, false));
+  $("sheetGrabber").addEventListener("click", () => setDrawerOpen(false));
+  let sheetDragStartY = null;
+  $("sheetGrabber").addEventListener("pointerdown", (event) => {
+    sheetDragStartY = event.clientY;
+    $("sheetGrabber").setPointerCapture?.(event.pointerId);
+  });
+  $("sheetGrabber").addEventListener("pointerup", (event) => {
+    if (sheetDragStartY !== null && event.clientY - sheetDragStartY > 52) setDrawerOpen(false);
+    sheetDragStartY = null;
+  });
+  $("sheetGrabber").addEventListener("pointercancel", () => { sheetDragStartY = null; });
   $("mapSearchForm").addEventListener("submit", (event) => {
     event.preventDefault();
     searchMapCoordinates($("mapSearchInput").value);
@@ -1262,6 +1347,7 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      if (!$("mapLayersMenu").hidden) { closeMapLayersMenu(); return; }
       if (!$("diagnosticsOverlay").classList.contains("hidden")) {
         closeDiagnostics();
         return;
