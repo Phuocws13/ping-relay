@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.7.0] - 2027-01-01
+
+- Added optional `backup-encrypt` and `backup-decrypt` commands using the age CLI, with no mandatory Python dependency.
+- Encryption verifies the source PingRelay archive first, writes a private encrypted output without overwriting an existing file, and uses only a public age recipient.
+- Decryption uses a private identity file, checks its POSIX permissions, verifies the decrypted manifest and SHA-256 checksums, and only then publishes the recovered archive.
+- Both commands skip normal config validation and do not load `.env`; they can still be used when the active config is missing or malformed. Automatic local snapshots, retention, JSON location provider, and dashboard behavior are unchanged.
+- Documented keeping the private age identity off the Pi and storing encrypted exports on separate storage.
+
+
 ## [1.6.0] - 2027-01-01
 
 - Added `findmy-check`, a local-only readiness command that reports the installed optional FindMy.py distribution version without loading `.env`, importing the library, signing in, reading account/key files, or contacting Apple.

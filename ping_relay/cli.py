@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from . import __version__
 from .backups import BackupError, create_backup, list_backups, resolve_backup_directory, restore_backup, verify_backup
+from .backup_encryption import decrypt_backup, encrypt_backup
 from .config import ConfigError, PROJECT_ROOT, load_config, load_environment, resolve_project_path
 from .email_service import build_message, send_location_email, send_message
 from .location import get_provider
@@ -54,6 +55,16 @@ def _parser() -> argparse.ArgumentParser:
     backup_restore = commands.add_parser("backup-restore", help="Restore config and data from a verified backup")
     backup_restore.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
     backup_restore.add_argument("--confirm", action="store_true", help="Confirm service is stopped and files may be replaced")
+
+    backup_encrypt = commands.add_parser("backup-encrypt", help="Encrypt a verified backup to an age public recipient")
+    backup_encrypt.add_argument("--file", type=Path, required=True, help="Verified .tar.gz backup archive")
+    backup_encrypt.add_argument("--recipient", required=True, help="age X25519 public recipient (age1...)")
+    backup_encrypt.add_argument("--output", type=Path, required=True, help="New output path, e.g. /mnt/backup/pingrelay.tar.gz.age")
+
+    backup_decrypt = commands.add_parser("backup-decrypt", help="Decrypt an age backup and verify its PingRelay manifest")
+    backup_decrypt.add_argument("--file", type=Path, required=True, help="Encrypted .age archive")
+    backup_decrypt.add_argument("--identity", type=Path, required=True, help="Private age identity file (kept private)")
+    backup_decrypt.add_argument("--output", type=Path, required=True, help="New output path for the verified .tar.gz archive")
     simulator = commands.add_parser("simulate-location", help="Write a clearly marked test report to a separate JSON file")
     simulator.add_argument("--latitude", type=float, default=0.0, help="Test latitude (default: 0)")
     simulator.add_argument("--longitude", type=float, default=0.0, help="Test longitude (default: 0)")
@@ -289,6 +300,30 @@ def _run(args: argparse.Namespace) -> int:
         return _run_backup_verify(args)
     if args.command == "backup-restore":
         return _run_backup_restore(args)
+    if args.command == "backup-encrypt":
+        root, _config_file, settings, _directory, _retention = _backup_recovery_context(args)
+        source = _backup_file_argument(root, args.file, settings)
+        output = resolve_project_path(root, str(args.output))
+        result = encrypt_backup(source, args.recipient, output)
+        print(f"Encrypted backup: {result['path']}")
+        print(f"Encrypted size: {result['archive_bytes']} bytes")
+        print("Source archive: verified before encryption")
+        print("Encryption: age completed successfully")
+        print("Private identity: not used on this device")
+        print("Copy this encrypted file to storage separate from the Raspberry Pi.")
+        return 0
+    if args.command == "backup-decrypt":
+        root, _config_file, _settings, directory, _retention = _backup_recovery_context(args)
+        source = _backup_file_argument(root, args.file, {})
+        identity = resolve_project_path(root, str(args.identity))
+        output = resolve_project_path(root, str(args.output))
+        result = decrypt_backup(source, identity, output)
+        print(f"Verified backup: {result['path']}")
+        print(f"Created: {result['created_at']}")
+        print(f"Files: {result['file_count']}")
+        print(f"Archive size: {result['archive_bytes']} bytes")
+        print("Verification: passed (manifest and SHA-256 checksums)")
+        return 0
 
     config, root = load_config(args.config)
     load_environment(root / ".env")
