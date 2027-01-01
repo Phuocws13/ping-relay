@@ -211,7 +211,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_dashboard_shell_starts_hidden_and_inert(self):
         self.assertIn('id="appShell" hidden inert aria-hidden="true"', self.html)
-        self.assertIn('id="unlockOverlay" class="overlay auth-screen"', self.html)
+        self.assertIn('class="overlay auth-screen" id="unlockOverlay"', self.html)
         self.assertIn("Your location, settings, and activity stay hidden until sign-in succeeds.", self.html)
         self.assertNotIn("2 configured", self.html)
 
