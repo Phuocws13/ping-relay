@@ -118,6 +118,10 @@
           <button class="map-search-submit" id="mapSearchButton" type="submit" aria-label="Find coordinates on map" title="Find coordinates on map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
         </form>
         <nav class="map-categories" aria-label="Quick navigation">
+          <div class="tracker-switcher" id="trackerSwitcher" hidden>
+            <label class="visually-hidden" for="trackerSelector">Select active tracker</label>
+            <select id="trackerSelector" aria-label="Select active tracker"></select>
+          </div>
           <button type="button" class="map-category is-selected" data-map-section="trackerSection" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span>Tracker</span></button>
           <button type="button" class="map-category" data-map-section="locationHistorySection" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>History</span></button>
           <button type="button" class="map-category" data-map-section="activityDisclosure" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span></button>
