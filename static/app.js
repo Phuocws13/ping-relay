@@ -35,8 +35,6 @@
   let satelliteTileErrors = 0;
   let satelliteTileHasLoaded = false;
   let satelliteTileNoticeShown = false;
-  let lastMapReportAt = null;
-  let lastMarkerState = null;
   let refreshTimer = null;
   let refreshInProgress = false;
   let toastTimer = null;
@@ -140,8 +138,6 @@
     historyCursorMarker = null;
     $("locationHistorySection").hidden = true;
     $("locationHistoryList").innerHTML = '<div class="empty-activity">Sign in to view location history.</div>';
-    lastMapReportAt = null;
-    lastMarkerState = null;
     if (map) {
       try { map.remove(); } catch { /* A partially initialized map may already be removed. */ }
       map = null;
