@@ -718,7 +718,7 @@ html, body { background: #eef2f7; }
 .activity-summary::-webkit-details-marker { display: none; }
 .activity-summary::after {
   width: 8px; height: 8px; flex: 0 0 auto; margin-left: auto;
-  border-right: 1.7px solid var(--muted); border-bottom: 1.7px solid var(--muted);
+  margin-left: 10px; border-right: 1.7px solid var(--muted); border-bottom: 1.7px solid var(--muted);
   content: ""; transform: rotate(45deg) translateY(-2px); transition: transform 160ms ease;
 }
 .activity-disclosure[open] .activity-summary::after { transform: rotate(225deg) translate(-1px,-1px); }
