@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [0.8.0] - 2027-01-01
+
+- Added server-side date filtering for private location history, a chronological route polyline, report-point selection, and timeline playback.
+- Added bounded history-query responses and count/truncation metadata for larger histories.
+- Refined dashboard motion with a shared easing/duration system, animated vertical overflow icon, route reveal, and reduced-motion support.
+- Retained service-owned background collection while history is enabled; simulated TEST reports remain excluded.
+
 ## [0.7.0] - 2027-01-01
 
 - Added service-owned background location-history collection, so reports are recorded while the dashboard is closed.
