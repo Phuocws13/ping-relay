@@ -317,7 +317,7 @@
   $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
   $("locateButton").addEventListener("click", () => {
     const report = currentStatus?.location?.report;
-    if (map && report) map.setView([report.latitude, report.longitude], Math.max(map.getZoom(), 15));
+    if (map && report) map.setView([report.latitude, report.longitude], defaultMapZoom);
   });
   $("copyCoordinates").addEventListener("click", async () => {
     const value = currentStatus?.location?.report?.coordinates;
