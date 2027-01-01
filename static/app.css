@@ -265,3 +265,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .map-tool:hover:not(:disabled), .icon-button:hover, .mini-icon-button:hover { background: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-card, .auth-screen { animation: none !important; } }
+
+.location-history-item a{color:var(--blue);text-decoration:none;font-weight:700}
+.location-history-item a:hover{text-decoration:underline}
+.history-toggle{display:flex!important;align-items:center;gap:10px}
+.history-toggle input{width:17px!important;min-height:17px!important;accent-color:var(--blue)}
+.tracker-pin.test:before{background:#8b5cf6}
+.tracker-pin.test .pin-pulse{background:rgba(139,92,246,.2);animation:none}

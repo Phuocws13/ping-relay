@@ -162,6 +162,7 @@
     if (state === "stale") return ["stale", "STALE REPORT"];
     if (state === "unavailable") return ["error", "SOURCE OFFLINE"];
     if (state === "waiting") return ["neutral", "WAITING"];
+    if (state === "test") return ["stale", "TEST REPORT"];
     return ["neutral", "NO DATA"];
   }
 
@@ -172,7 +173,7 @@
     $("deviceName").textContent = data.device_name || "PingRelay";
     $("recipientCount").textContent = `${data.recipient_count} configured`;
     $("deviceSubtitle").textContent = report
-      ? (location.state === "stale" ? "Last known location · stale" : "Latest location report available")
+      ? (location.state === "test" ? "Simulated TEST location · not real" : (location.state === "stale" ? "Last known location · stale" : "Latest location report available"))
       : (location.state === "unavailable" ? "Location source unavailable" : (location.message || "Waiting for first report"));
     $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
     defaultMapZoom = Number(data.map_zoom) || defaultMapZoom;
@@ -188,7 +189,7 @@
     $("freshnessPill").textContent = pillText;
 
     if (report) {
-      $("locationHeadline").textContent = location.state === "stale" ? "Last known position" : "Latest reported position";
+      $("locationHeadline").textContent = location.state === "test" ? "Simulated test position" : (location.state === "stale" ? "Last known position" : "Latest reported position");
       $("locationMessage").textContent = location.message || "Latest report returned by the location source.";
       $("coordinatesBox").hidden = false;
       $("coordinatesText").textContent = report.coordinates;
@@ -248,7 +249,7 @@
     const latLng = [report.latitude, report.longitude];
     const icon = L.divIcon({
       className: "custom-tracker-marker",
-      html: '<div class="tracker-pin ' + (state === "stale" ? "stale" : "") + '"><span class="pin-pulse"></span></div>',
+      html: '<div class="tracker-pin ' + (state === "stale" ? "stale" : state === "test" ? "test" : "") + '"><span class="pin-pulse"></span></div>',
       iconSize: [40, 48],
       iconAnchor: [20, 42]
     });
@@ -267,6 +268,28 @@
       }
     }
     lastMarkerState = state;
+  }
+
+  function renderLocationHistory(data) {
+    const section = $("locationHistorySection");
+    const entries = data.entries || [];
+    section.hidden = !data.enabled && entries.length === 0;
+    $("locationHistoryStatus").textContent = data.enabled
+      ? `Recording unique reports · automatic deletion after ${data.retention_days} day(s)`
+      : (entries.length ? "Collection is off. Existing saved reports remain until expiry or you clear them." : "History is disabled.");
+    $("clearLocationHistory").hidden = entries.length === 0;
+    const list = $("locationHistoryList");
+    if (!entries.length) {
+      list.innerHTML = '<div class="empty-activity">No location history recorded yet.</div>';
+      return;
+    }
+    list.innerHTML = entries.map((entry) => {
+      const label = escapeHtml(entry.device_name || "Tracker");
+      const coordinates = escapeHtml(entry.coordinates || "");
+      const timestamp = escapeHtml(entry.reported_display || entry.last_reported_at || "");
+      const mapUrl = escapeHtml(entry.map_url || "#");
+      return `<div class="activity-item location-history-item"><div class="activity-icon"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><div class="activity-copy"><strong>${label}</strong><span>${coordinates} · ${timestamp} · <a href="${mapUrl}" target="_blank" rel="noopener noreferrer">Map</a></span></div></div>`;
+    }).join("");
   }
 
   function renderHistory(events) {
@@ -303,8 +326,10 @@
         ? api("/api/refresh", { method: "POST", body: JSON.stringify({}) })
         : api("/api/status");
       const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
+      const locationHistory = await api("/api/location-history");
       renderStatus(status);
       renderHistory(history.events);
+      renderLocationHistory(locationHistory);
       setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
       if (manual) {
@@ -353,6 +378,8 @@
     $("precisionInput").value = String(s.coordinate_precision);
     $("refreshInput").value = String(s.refresh_seconds);
     $("mapZoomInput").value = String(s.map_zoom);
+    $("historyEnabledInput").checked = Boolean(s.history_enabled);
+    $("historyRetentionInput").value = String(s.history_retention_days || 7);
     $("settingsSender").textContent = s.sender;
     $("recipientsInput").value = s.recipients.join(", ");
     $("subjectInput").value = s.subject;
@@ -442,6 +469,16 @@
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
+  $("clearLocationHistory").addEventListener("click", async () => {
+    if (!window.confirm("Permanently delete all saved location history?")) return;
+    try {
+      await api("/api/location-history/clear", { method: "POST", body: JSON.stringify({}) });
+      showToast("Location history cleared", "success");
+      await refreshDashboard(false);
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  });
   $("locateButton").addEventListener("click", () => {
     const report = currentStatus?.location?.report;
     if (map && report) map.setView([report.latitude, report.longitude], defaultMapZoom);
@@ -516,6 +553,8 @@
       coordinate_precision: Number($("precisionInput").value),
       refresh_seconds: Number($("refreshInput").value),
       map_zoom: Number($("mapZoomInput").value),
+      history_enabled: $("historyEnabledInput").checked,
+      history_retention_days: Number($("historyRetentionInput").value),
       recipients,
       subject: $("subjectInput").value.trim()
     };

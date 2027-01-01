@@ -62,13 +62,19 @@
           <div class="section-heading"><span>Recent activity</span><button class="text-button" id="refreshActivity">Refresh</button></div>
           <div class="activity-list" id="activityList"><div class="empty-activity">No activity yet.</div></div>
         </section>
+
+        <section class="activity-section location-history-section" id="locationHistorySection" hidden>
+          <div class="section-heading"><span>Location history</span><button class="text-button" id="clearLocationHistory">Clear</button></div>
+          <p class="muted-copy" id="locationHistoryStatus">History is disabled.</p>
+          <div class="activity-list" id="locationHistoryList"></div>
+        </section>
       </div>
 
       <footer class="side-footer">
         <div class="connection-status"><span class="status-dot status-online" id="serviceDot"></span><span id="serviceStatus">Connecting to Pi…</span></div>
         <div class="footer-actions">
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v0.5.0</span>
+          <span class="version-label">v0.6.0</span>
         </div>
       </footer>
     </aside>
@@ -135,6 +141,12 @@
           <select id="stalePolicyInput"><option value="warn">Send with a stale warning</option><option value="block">Block sending and show a warning</option></select>
           <label for="precisionInput">Coordinate precision</label>
           <select id="precisionInput"><option value="4">4 decimal places</option><option value="5">5 decimal places</option><option value="6">6 decimal places</option><option value="7">7 decimal places</option><option value="8">8 decimal places</option></select>
+        </section>
+        <section class="settings-group"><h3>Location history</h3>
+          <label class="history-toggle" for="historyEnabledInput"><input id="historyEnabledInput" type="checkbox"> Enable private location history</label>
+          <label for="historyRetentionInput">Automatically delete history after</label>
+          <select id="historyRetentionInput"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days (recommended)</option><option value="14">14 days</option></select>
+          <p class="settings-hint">Off by default. When enabled, PingRelay stores unique real reports seen during dashboard polling. Simulated reports are never saved. You can clear history at any time.</p>
         </section>
         <section class="settings-group"><h3>Appearance</h3>
           <label for="themeInput">Theme</label>

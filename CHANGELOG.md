@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [0.6.0] - 2027-01-01
+
+- Added finite numeric coordinate validation, stricter metadata/timestamp checks, UTF-8 and 64 KiB bridge file checks, and atomic private JSON bridge writes.
+- Added a separate `simulate-location` CLI command that writes TEST data to `data/simulated_location.json`, plus `validate-location` for real or test bridge files.
+- Added explicit `is_test` provenance to reports, TEST state in the dashboard, and safeguards preventing simulated reports from being sent as real tracker emails.
+- Added opt-in private location history with deduplication, 1/3/7/14-day retention, automatic pruning, manual clear, and authenticated API access. History remains disabled by default.
+
+
 ## [0.5.0] - 2027-01-01
 
 - Replaced the overlay-on-dashboard login with a standalone, responsive login screen; protected dashboard markup starts hidden and inert.

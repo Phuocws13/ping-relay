@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 0.5.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 0.6.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -15,7 +15,10 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Google Maps coordinate links and copy-to-clipboard.
 - Automatic authenticated dashboard polling with configurable 10–600 second interval.
 - Manual **Refresh** action that re-reads the latest report from the configured provider.
-- Clear **waiting**, **unavailable**, **available**, and **stale** location states.
+- Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
+- Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
+- CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
+- Optional location history, disabled by default, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
@@ -135,6 +138,8 @@ Open **Settings** in the dashboard to configure:
 | Coordinate precision | 0–8 decimal places |
 | Automatic refresh | Every 10–600 seconds |
 | Default map zoom | Zoom level 3–19 |
+| Location history | Optional; off by default |
+| History retention | 1, 3, 7, or 14 days (7 days recommended) |
 | Email recipients | 1–10 validated recipients |
 | Email subject | Supports `{device_name}` and `{test_prefix}` |
 
@@ -154,7 +159,16 @@ Until a verified Find My adapter is available, the configured `json_file` provid
 }
 ```
 
-Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location.
+Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command.
+
+Generate a separate test file without touching the configured live bridge:
+
+```bash
+./ping-relay simulate-location
+./ping-relay validate-location --file data/simulated_location.json
+```
+
+To validate the currently configured bridge instead, run `./ping-relay validate-location`. The simulator defaults to `0,0` and always writes `is_test: true`; it is not a real tracker location.
 
 ## Location states
 
@@ -173,10 +187,12 @@ Use genuine coordinates and a timezone-aware report timestamp only. Do not use t
 - `/health` is unauthenticated and returns only basic service health. `/api/session` exposes only whether the browser has a valid session; dashboard data and controls under `/api/*` require a session or valid bearer token.\n- The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
+- Location history is disabled by default. When enabled in Dashboard Settings, only unique real reports observed during dashboard polling are stored in `data/location_history.jsonl`; simulated reports are excluded. Retention is 1, 3, 7, or 14 days (7 by default), and the dashboard can clear the file. This is precise location data: keep it private and use the shortest retention that meets your needs.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
 
+- **0.6.0** — Atomic and strictly validated location bridge, separate TEST-only location simulator and validator, send guard for test reports, optional private location history with configurable retention and manual deletion.
 - **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, and reduced public session metadata.\n- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
 - **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
