@@ -588,6 +588,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('if request_path == "/api/location-history/clear":', post_handler)
         self.assertIn('if request_path == "/api/refresh":', post_handler)
         self.assertIn('if request_path == "/api/settings":', post_handler)
+        self.assertIn('if payload.get("tracker_id") is None and len(list_trackers(current_config, include_disabled=False)) > 1:', post_handler)
+        self.assertIn('if requested_tracker is None and len(list_trackers(shared["config"], include_disabled=False)) > 1:', post_handler)
 
     def test_multi_tracker_switcher_and_markers_are_wired_to_tracker_scoped_apis(self):
         self.assertIn('id="trackerSwitcher"', self.html)
