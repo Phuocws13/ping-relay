@@ -495,7 +495,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.8"
+        server_version = "PingRelay/0.9"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -719,7 +719,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.8.0",
+                        "version": "0.9.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -909,7 +909,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.8.0",
+                    "version": "0.9.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
