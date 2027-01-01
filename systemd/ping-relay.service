@@ -1,0 +1,26 @@
+[Unit]
+Description=PingRelay private location dashboard and notification service
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/ping-relay
+EnvironmentFile=-/home/pi/ping-relay/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/pi/ping-relay/.venv/bin/python -m finetrack_mailer serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/home/pi/ping-relay/logs /home/pi/ping-relay/data
+
+[Install]
+WantedBy=multi-user.target
