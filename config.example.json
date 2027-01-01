@@ -15,7 +15,7 @@
     "recipients": [
       "recipient@example.com"
     ],
-    "subject": "FineTrack Location — {device_name}",
+    "subject": "PingRelay Location — {device_name}",
     "html_template": "templates/email.html",
     "text_template": "templates/email.txt"
   },
@@ -35,6 +35,7 @@
   },
   "dashboard": {
     "refresh_seconds": 30,
+    "map_zoom": 15,
     "activity_file": "data/dashboard_activity.jsonl",
     "settings_file": "data/dashboard_settings.json"
   },
