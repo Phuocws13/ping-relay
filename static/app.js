@@ -303,14 +303,14 @@
     return year + "-" + month + "-" + day;
   }
 
-  function initializeHistoryDates(retentionDays) {
+  function initializeHistoryDates(retentionDays, defaultFrom = null, defaultTo = null) {
     const retention = Math.max(1, Math.min(14, Number(retentionDays) || 7));
     if (historyFilterInitialized && historyFilterRetention === retention) return;
     const today = new Date();
     const start = new Date(today);
-    start.setDate(start.getDate() - (retention - 1));
-    $("historyFromInput").value = dateInputValue(start);
-    $("historyToInput").value = dateInputValue(today);
+    start.setDate(start.getDate() - retention);
+    $("historyFromInput").value = defaultFrom || dateInputValue(start);
+    $("historyToInput").value = defaultTo || dateInputValue(today);
     historyAppliedFrom = $("historyFromInput").value;
     historyAppliedTo = $("historyToInput").value;
     historyFilterInitialized = true;
@@ -428,7 +428,7 @@
     historyEntries = entries;
     historyTotalCount = Number(data.total_count) || entries.length;
     lastHistoryResponse = { ...data, entries };
-    initializeHistoryDates(data.retention_days);
+    initializeHistoryDates(data.retention_days, data.from, data.to);
 
     section.hidden = !data.enabled && entries.length === 0;
     $("locationHistoryStatus").textContent = data.enabled
@@ -706,6 +706,10 @@
     }
     historyAppliedFrom = from;
     historyAppliedTo = to;
+    if (!from && !to) {
+      historyFilterInitialized = false;
+      historyFilterRetention = null;
+    }
     const button = $("applyHistoryFilter");
     button.disabled = true;
     button.classList.add("is-loading");
