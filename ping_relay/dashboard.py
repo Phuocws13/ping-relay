@@ -1161,25 +1161,17 @@ def run_dashboard(
                 self._reply(200, {"ok": True, "diagnostics": snapshot})
                 return
             if request_path == "/api/status":
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                requested_tracker = query.get("tracker_id", [None])[0]
                 with shared["lock"]:
-                    current_config = shared["config"]
-                    status = _format_report(current_config, root)
-                    _record_provider_check(shared, status)
-                    _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
-                    payload = {
-                        "ok": True,
-                        "service": "online",
-                        "version": __version__,
-                        "device_name": current_config["device"]["name"],
-                        "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
-                        "recipient_count": len(current_config["email"].get("recipients", [])),
-                        "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
-                        "location": status,
-                        "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
-                        "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
-                        "server_time": datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
-                        "checked_at": status.get("checked_at"),
-                    }
+                    current_config = copy.deepcopy(shared["config"])
+                    try:
+                        payload = _dashboard_status_payload(
+                            current_config, root, requested_tracker, shared=shared
+                        )
+                    except ValueError as exc:
+                        self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                        return
                 self._reply(200, payload)
                 return
             if request_path == "/api/history":
@@ -1193,6 +1185,12 @@ def run_dashboard(
                 zone = ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 export_format = query.get("format", ["csv"])[0].strip().lower()
+                try:
+                    selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    selected_history_path = tracker_history_path(root, current_config, selected["id"])
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                    return
                 if export_format not in {"csv", "gpx"}:
                     self._reply(400, {"ok": False, "error": "unsupported_history_export_format"})
                     return
@@ -1200,7 +1198,7 @@ def run_dashboard(
                     start_day, end_day, start_time, end_time = _history_date_window(query, zone, retention)
                     with shared["history_lock"]:
                         entries, total_count = query_location_history(
-                            location_history_path, retention, start_time, end_time, limit=20000
+                            selected_history_path, retention, start_time, end_time, limit=20000
                         )
                     if export_format == "csv":
                         body_text = export_location_history_csv(entries)
@@ -1212,12 +1210,10 @@ def run_dashboard(
                         extension = "gpx"
                     first_day = start_day.isoformat() if start_day else "all"
                     last_day = end_day.isoformat() if end_day else "dates"
-                    filename = f"pingrelay-history-{first_day}-to-{last_day}.{extension}"
+                    filename = f"pingrelay-{selected['id']}-history-{first_day}-to-{last_day}.{extension}"
                     body = body_text.encode("utf-8")
-                    logger.info(
-                        "Location history exported (%s, %d report(s))",
-                        export_format, total_count
-                    )
+                    logger.info("Location history exported for tracker %s (%s, %d report(s))",
+                                selected["id"], export_format, total_count)
                 except (OSError, ValueError, OverflowError):
                     logger.exception("Could not prepare private location history export")
                     self._reply(400, {"ok": False, "error": "location_history_export_failed"})
@@ -1235,13 +1231,18 @@ def run_dashboard(
                 zone = ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 try:
+                    selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    selected_history_path = tracker_history_path(root, current_config, selected["id"])
                     start_day, end_day, start_time, end_time = _history_date_window(query, zone, retention)
-                except (ValueError, OverflowError):
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                    return
+                except OverflowError:
                     self._reply(400, {"ok": False, "error": "invalid_history_date_range"})
                     return
                 try:
                     entries, total_count = query_location_history(
-                        location_history_path, retention, start_time, end_time, limit=1500
+                        selected_history_path, retention, start_time, end_time, limit=1500
                     )
                     for entry in entries:
                         entry["coordinates"] = f"{float(entry['latitude']):.6f}, {float(entry['longitude']):.6f}"
@@ -1251,6 +1252,8 @@ def run_dashboard(
                         ).strftime("%d %b %Y, %H:%M:%S %Z")
                     self._reply(200, {
                         "ok": True,
+                        "tracker_id": selected["id"],
+                        "tracker_name": selected["name"],
                         "enabled": enabled,
                         "retention_days": retention,
                         "refresh_seconds": refresh_seconds,
@@ -1261,92 +1264,56 @@ def run_dashboard(
                         "truncated": total_count > len(entries),
                     })
                 except (OSError, ValueError):
-                    logger.exception("Could not read private location history")
+                    logger.exception("Could not read private location history for tracker %s", selected["id"])
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
             if request_path == "/api/settings":
-                with shared["lock"]:
-                    self._reply(200, {"ok": True, "settings": _public_settings(shared["config"])})
-                return
-            self._reply(404, {"ok": False, "error": "not_found"})
-
-        def do_POST(self) -> None:
-            request_path = urlsplit(self.path).path
-            if request_path == "/api/login":
-                self._login()
-                return
-            if request_path == "/api/logout":
-                if not self._require_auth():
-                    return
-                self._logout()
-                return
-            if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}:
-                self._reply(404, {"ok": False, "error": "not_found"})
-                return
-            if not self._require_auth():
-                return
-
-            try:
-                payload = self._read_json()
-            except ValueError as exc:
-                self._reply(400, {"ok": False, "error": str(exc)})
-                return
-
-            if request_path == "/api/location-history/clear":
                 try:
-                    with shared["history_lock"]:
-                        clear_location_history(location_history_path)
-                    self._reply(200, {"ok": True, "message": "location_history_cleared"})
-                except OSError:
-                    logger.exception("Could not clear private location history")
-                    self._reply(500, {"ok": False, "error": "location_history_clear_failed"})
-                return
-
-            if request_path == "/api/settings":
-                try:
+                    requested_tracker = payload.get("tracker_id") if isinstance(payload, dict) else None
+                    clean_payload = {key: value for key, value in payload.items() if key != "tracker_id"} if isinstance(payload, dict) else payload
                     with shared["lock"]:
-                        updated = _validate_settings_update(shared["config"], payload)
-                        saved_payload = {
-                            "device_name": updated["device"].get("name", "Apple Find My tracker (45297 / CM816)"),
-                            "timezone": updated.get("timezone", "Asia/Ho_Chi_Minh"),
-                            "max_age_minutes": updated["location"].get("max_age_minutes", 360),
-                            "stale_policy": updated["location"].get("stale_policy", "warn"),
-                            "coordinate_precision": updated["location"].get("coordinate_precision", 6),
-                            "refresh_seconds": updated.get("dashboard", {}).get("refresh_seconds", 30),
-                            "map_zoom": updated.get("dashboard", {}).get("map_zoom", 15),
-                            "history_enabled": bool(updated.get("dashboard", {}).get("history_enabled", False)),
-                            "history_retention_days": int(updated.get("dashboard", {}).get("history_retention_days", 7)),
-                            "recipients": updated["email"].get("recipients", []),
-                            "subject": updated["email"].get("subject", "PingRelay Location — {device_name}"),
-                        }
+                        updated = _validate_settings_update(shared["config"], clean_payload, requested_tracker)
+                        saved_payload = _dashboard_settings_document(updated)
                         _save_dashboard_settings(settings_path, saved_payload)
                         shared["config"] = updated
                         shared["history_wakeup"].set()
-                    logger.info("PingRelay dashboard settings updated")
-                    self._reply(200, {"ok": True, "settings": _public_settings(updated)})
+                        settings_result = _public_settings(updated, requested_tracker)
+                    logger.info("PingRelay dashboard settings updated for tracker %s", settings_result["tracker_id"])
+                    self._reply(200, {"ok": True, "settings": settings_result})
                 except (ValueError, OSError) as exc:
                     self._reply(400, {"ok": False, "error": str(exc)[:200]})
                 return
 
             if request_path == "/api/refresh":
                 with shared["lock"]:
-                    current_config = shared["config"]
-                status = _format_report(current_config, root, force_refresh=True)
-                _record_provider_check(shared, status)
-                _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
+                    current_config = copy.deepcopy(shared["config"])
+                requested_tracker = payload.get("tracker_id")
+                try:
+                    selected = get_tracker(current_config, requested_tracker)
+                    status_payload = _dashboard_status_payload(
+                        current_config,
+                        root,
+                        selected["id"],
+                        force_refresh_id=selected["id"],
+                        shared=shared,
+                    )
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                    return
+                status = status_payload["location"]
                 checked_at = status.get("checked_at") or datetime.now(
                     ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
                 ).isoformat()
                 report = status.get("report")
                 if report:
                     kind = "success" if status.get("state") == "available" else "warning"
-                    title = "Location source checked"
-                    detail = f"Latest report read; source timestamp: {report['last_reported_at']}"
+                    title = "Location source checked: " + selected["name"]
+                    detail = "Latest report read; source timestamp: " + str(report["last_reported_at"])
                 elif status.get("state") == "waiting":
-                    kind, title = "warning", "Waiting for first location report"
+                    kind, title = "warning", "Waiting for first report: " + selected["name"]
                     detail = status.get("message", "No location report is available yet.")
                 else:
-                    kind, title = "error", "Location source unavailable"
+                    kind, title = "error", "Location source unavailable: " + selected["name"]
                     detail = status.get("message", "The configured location source could not be read.")
                 try:
                     _append_activity(activity_path, {
@@ -1357,22 +1324,9 @@ def run_dashboard(
                     })
                 except OSError:
                     logger.exception("Could not record manual location refresh")
-                logger.info("PingRelay location provider manually refreshed (state=%s)", status.get("state"))
-                self._reply(200, {
-                    "ok": True,
-                    "service": "online",
-                    "version": __version__,
-                    "device_name": current_config["device"]["name"],
-                    "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
-                    "recipient_count": len(current_config["email"].get("recipients", [])),
-                    "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
-                    "location": status,
-                    "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
-                    "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
-                    "server_time": checked_at,
-                    "checked_at": checked_at,
-                    "refresh_mode": "provider_refresh",
-                })
+                logger.info("PingRelay tracker %s manually refreshed (state=%s)", selected["id"], status.get("state"))
+                status_payload["refresh_mode"] = "provider_refresh"
+                self._reply(200, status_payload)
                 return
 
             if not isinstance(payload, dict) or payload.get("action", "send") != "send":
@@ -1385,16 +1339,25 @@ def run_dashboard(
                 if wait_left > 0:
                     self._reply(429, {"ok": False, "error": "cooldown", "retry_after_seconds": int(wait_left) + 1})
                     return
+                try:
+                    selected = get_tracker(shared["config"], payload.get("tracker_id"))
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                    return
+                if payload.get("tracker_id") is None and len(list_trackers(shared["config"], include_disabled=False)) > 1:
+                    self._reply(400, {"ok": False, "error": "tracker_id_required"})
+                    return
                 shared["last_request"] = now
-                current_config = shared["config"]
+                current_config = copy.deepcopy(shared["config"])
+                scoped_config = tracker_config(current_config, selected["id"])
 
             attempt_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
-            _record_email_attempt(shared, attempt_at, "sending", "Email delivery is in progress.")
+            _record_email_attempt(shared, attempt_at, "sending", "Sending tracker location email.")
             try:
-                report = get_provider(current_config, root).get_location()
+                report = get_provider(scoped_config, root).get_location()
                 if report.is_test:
                     raise LocationError("Simulated TEST reports cannot be emailed as a real tracker location.")
-                send_location_email(report, current_config, root, logger)
+                send_location_email(report, scoped_config, root, logger)
                 timestamp = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
                 try:
                     _append_activity(activity_path, {
