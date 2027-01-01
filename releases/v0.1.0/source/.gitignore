@@ -1,0 +1,10 @@
+.env
+config.json
+.venv/
+__pycache__/
+*.py[cod]
+logs/*
+!logs/.gitkeep
+data/current_location.json
+data/history.jsonl
+output/

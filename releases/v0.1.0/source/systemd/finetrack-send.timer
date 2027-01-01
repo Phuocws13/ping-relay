@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily FineTrack location email schedule
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=finetrack-send.service
+
+[Install]
+WantedBy=timers.target

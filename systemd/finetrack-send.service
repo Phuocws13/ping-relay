@@ -1,0 +1,16 @@
+[Unit]
+Description=Send a FineTrack location email
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/finetrack-mailer
+EnvironmentFile=-/home/pi/finetrack-mailer/.env
+ExecStart=/home/pi/finetrack-mailer/.venv/bin/python -m finetrack_mailer send
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/home/pi/finetrack-mailer/logs /home/pi/finetrack-mailer/data

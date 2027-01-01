@@ -1,0 +1,20 @@
+FineTrack Location Report
+========================
+
+Device: $device_name
+Status: $freshness
+
+$coordinates
+Last reported: $last_reported_at
+Report age: $age_text
+Source: $source
+
+Open in Google Maps:
+$map_url
+
+Retrieved by the Raspberry Pi: $retrieved_at ($timezone)
+
+$status_message
+
+A Find My location is a network-reported location and may not be live or exact.
+Treat this email and its location link as private.

@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+import json
+import logging
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from finetrack_mailer.dashboard import (
+    _append_activity,
+    _format_report,
+    _load_dashboard_settings,
+    _read_activity,
+    _save_dashboard_settings,
+    _validate_settings_update,
+)
+
+
+def sample_config() -> dict:
+    return {
+        "device": {"name": "UGREEN FineTrack Duo 2"},
+        "timezone": "Asia/Ho_Chi_Minh",
+        "location": {
+            "provider": "json_file",
+            "file": "data/current_location.json",
+            "max_age_minutes": 360,
+            "stale_policy": "warn",
+            "coordinate_precision": 6,
+        },
+        "email": {
+            "sender": "sender@gmail.com",
+            "recipients": ["recipient@gmail.com"],
+            "subject": "FineTrack Location — {device_name}",
+        },
+        "smtp": {"host": "smtp.gmail.com", "port": 587, "security": "starttls"},
+        "webhook": {"enabled": True, "bind": "127.0.0.1", "port": 8787, "path": "/send"},
+        "dashboard": {"refresh_seconds": 30},
+        "logging": {"level": "INFO", "file": "logs/test.log"},
+    }
+
+
+class DashboardTests(unittest.TestCase):
+    def test_settings_update_accepts_safe_values(self):
+        config = sample_config()
+        updated = _validate_settings_update(config, {
+            "max_age_minutes": 90,
+            "stale_policy": "block",
+            "coordinate_precision": 5,
+            "refresh_seconds": 60,
+            "recipients": ["first@gmail.com", "second@gmail.com"],
+            "subject": "Tracker report — {device_name}",
+        })
+        self.assertEqual(updated["location"]["max_age_minutes"], 90)
+        self.assertEqual(updated["location"]["stale_policy"], "block")
+        self.assertEqual(updated["location"]["coordinate_precision"], 5)
+        self.assertEqual(updated["dashboard"]["refresh_seconds"], 60)
+        self.assertEqual(updated["email"]["recipients"], ["first@gmail.com", "second@gmail.com"])
+        self.assertEqual(config["location"]["max_age_minutes"], 360, "update must not mutate original config")
+
+    def test_settings_rejects_invalid_age(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"max_age_minutes": 0})
+
+    def test_settings_rejects_header_injection_subject(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"subject": "Hello\r\nBcc: attacker@example.com"})
+
+    def test_settings_rejects_placeholder_recipient(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"recipients": ["user@example.com"]})
+
+    def test_dashboard_settings_persist_separately_from_main_config(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            main_config = root / "config.json"
+            main_config.write_text(json.dumps(sample_config()), encoding="utf-8")
+            settings_path = root / "data" / "dashboard_settings.json"
+            _save_dashboard_settings(settings_path, {
+                "max_age_minutes": 120,
+                "stale_policy": "block",
+                "coordinate_precision": 5,
+                "refresh_seconds": 60,
+                "recipients": ["new-recipient@gmail.com"],
+                "subject": "Updated — {device_name}",
+            })
+            loaded = _load_dashboard_settings(sample_config(), settings_path, logging.getLogger("test"))
+            self.assertEqual(loaded["location"]["max_age_minutes"], 120)
+            self.assertEqual(loaded["location"]["stale_policy"], "block")
+            self.assertEqual(loaded["email"]["recipients"], ["new-recipient@gmail.com"])
+            self.assertEqual(json.loads(main_config.read_text(encoding="utf-8"))["location"]["max_age_minutes"], 360)
+
+    def test_status_waits_for_location_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            result = _format_report(sample_config(), root)
+            self.assertEqual(result["state"], "waiting")
+            self.assertIsNone(result["report"])
+            self.assertFalse(result["can_send"])
+
+    def test_status_formats_real_report_and_google_maps_link(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+            (root / "data" / "current_location.json").write_text(json.dumps({
+                "device_name": "UGREEN FineTrack Duo 2",
+                "latitude": 10.123456,
+                "longitude": 106.654321,
+                "last_reported_at": now.isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            result = _format_report(sample_config(), root)
+            self.assertEqual(result["state"], "available")
+            self.assertTrue(result["can_send"])
+            self.assertEqual(result["report"]["coordinates"], "10.123456, 106.654321")
+            self.assertEqual(result["report"]["map_url"], "https://www.google.com/maps?q=10.123456,106.654321")
+
+    def test_status_disables_send_for_stale_block_policy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            old = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")) - timedelta(days=2)
+            (root / "data" / "current_location.json").write_text(json.dumps({
+                "latitude": 10.0,
+                "longitude": 106.0,
+                "last_reported_at": old.isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            config = sample_config()
+            config["location"].update({"max_age_minutes": 60, "stale_policy": "block"})
+            result = _format_report(config, root)
+            self.assertEqual(result["state"], "stale")
+            self.assertFalse(result["can_send"])
+            self.assertIsNotNone(result["blocked_reason"])
+
+    def test_settings_rejects_unknown_fields(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"smtp_password": "not-allowed"})
+
+    def test_activity_log_does_not_require_coordinate_data(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "activity.jsonl"
+            _append_activity(path, {
+                "timestamp": "2027-01-01T10:00:00+07:00",
+                "kind": "success",
+                "title": "Location email sent",
+                "detail": "Delivered to 2 recipient(s)",
+            })
+            content = path.read_text(encoding="utf-8")
+            self.assertNotIn("latitude", content)
+            self.assertNotIn("longitude", content)
+            self.assertEqual(_read_activity(path)[0]["kind"], "success")
+
+
+if __name__ == "__main__":
+    unittest.main()

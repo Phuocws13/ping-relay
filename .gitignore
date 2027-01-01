@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+logs/*
+!logs/.gitkeep
+data/current_location.json
+data/history.jsonl
+output/
+config.json
+data/dashboard_activity.jsonl
+data/*.tmp
+data/dashboard_settings.json

@@ -1,0 +1,45 @@
+{
+  "device": {
+    "name": "UGREEN FineTrack Duo 2"
+  },
+  "timezone": "Asia/Ho_Chi_Minh",
+  "location": {
+    "provider": "json_file",
+    "file": "data/current_location.json",
+    "max_age_minutes": 360,
+    "stale_policy": "warn",
+    "coordinate_precision": 6
+  },
+  "email": {
+    "sender": "your-address@gmail.com",
+    "recipients": [
+      "recipient@example.com"
+    ],
+    "subject": "FineTrack Location — {device_name}",
+    "html_template": "templates/email.html",
+    "text_template": "templates/email.txt"
+  },
+  "smtp": {
+    "host": "smtp.gmail.com",
+    "port": 587,
+    "security": "starttls",
+    "timeout_seconds": 20
+  },
+  "webhook": {
+    "enabled": false,
+    "bind": "127.0.0.1",
+    "port": 8787,
+    "path": "/send",
+    "allow_tailscale_only": true,
+    "cooldown_seconds": 30
+  },
+  "dashboard": {
+    "refresh_seconds": 30,
+    "activity_file": "data/dashboard_activity.jsonl",
+    "settings_file": "data/dashboard_settings.json"
+  },
+  "logging": {
+    "level": "INFO",
+    "file": "logs/finetrack.log"
+  }
+}

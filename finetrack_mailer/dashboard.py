@@ -1,0 +1,485 @@
+from __future__ import annotations
+
+import copy
+import hmac
+import ipaddress
+import json
+import logging
+import os
+import re
+import threading
+import time
+from datetime import datetime
+from email.utils import parseaddr
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from .email_service import google_maps_url, send_location_email
+from .location import get_location_age, get_provider, validate_freshness
+from .models import LocationError
+
+
+class DashboardConfigurationError(RuntimeError):
+    """The private dashboard cannot start with the supplied configuration."""
+
+
+_ASSETS = {
+    "/assets/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
+
+
+def _validate_bind_address(address: str, tailscale_only: bool) -> None:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError as exc:
+        raise DashboardConfigurationError("webhook.bind must be an IP address, not a hostname") from exc
+    if not tailscale_only:
+        if ip.is_unspecified:
+            raise DashboardConfigurationError("Binding to 0.0.0.0/:: is disabled; use loopback or a specific private interface address")
+        return
+    if ip.is_loopback:
+        return
+    if ip not in ipaddress.ip_network("100.64.0.0/10"):
+        raise DashboardConfigurationError("With allow_tailscale_only=true, bind to 127.0.0.1 or the Pi's 100.64.0.0/10 Tailscale IP")
+
+
+def _read_activity(path: Path, limit: int = 12) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+    except OSError:
+        return []
+    events: list[dict[str, Any]] = []
+    for line in reversed(lines):
+        try:
+            item = json.loads(line)
+            if isinstance(item, dict):
+                events.append(item)
+        except json.JSONDecodeError:
+            continue
+    return events
+
+
+def _append_activity(path: Path, event: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # Keep a small event log. It records no coordinates, map URLs, email bodies, or secrets.
+    existing = []
+    if path.exists():
+        try:
+            existing = path.read_text(encoding="utf-8").splitlines()[-49:]
+        except OSError:
+            existing = []
+    line = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text("\n".join([*existing, line]) + "\n", encoding="utf-8")
+    try:
+        temporary.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(temporary, path)
+
+
+def _activity_path(root: Path, config: dict[str, Any]) -> Path:
+    raw = str(config.get("dashboard", {}).get("activity_file", "data/dashboard_activity.jsonl"))
+    candidate = Path(raw).expanduser()
+    return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+
+
+def _format_report(config: dict[str, Any], root: Path) -> dict[str, Any]:
+    try:
+        report = get_provider(config, root).get_location()
+    except Exception as exc:
+        message = str(exc)
+        state = "waiting" if "No location report exists" in message or "not installed yet" in message else "unavailable"
+        return {"state": state, "message": message[:240], "report": None, "can_send": False}
+
+    timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
+    # Status must still be able to display stale reports, even when send policy is set to block.
+    status_config = copy.deepcopy(config)
+    status_config["location"]["stale_policy"] = "warn"
+    freshness = validate_freshness(report, status_config)
+    precision = int(config["location"].get("coordinate_precision", 6))
+    zone = ZoneInfo(timezone_name)
+    timestamp_local = report.last_reported_at.astimezone(zone)
+    age_minutes, age_text = get_location_age(report, timezone_name)
+    stale_blocked = bool(freshness["is_stale"] and config["location"].get("stale_policy") == "block")
+    payload = {
+        "device_name": report.device_name,
+        "latitude": report.latitude,
+        "longitude": report.longitude,
+        "latitude_text": f"{report.latitude:.{precision}f}",
+        "longitude_text": f"{report.longitude:.{precision}f}",
+        "coordinates": f"{report.latitude:.{precision}f}, {report.longitude:.{precision}f}",
+        "map_url": google_maps_url(report.latitude, report.longitude, precision),
+        "last_reported_at": report.last_reported_at.isoformat(),
+        "last_reported_display": timestamp_local.strftime("%d %b %Y, %H:%M:%S %Z"),
+        "age_minutes": round(age_minutes, 1),
+        "age_text": age_text,
+        "freshness": freshness["freshness"],
+        "status_message": freshness["status_message"],
+        "is_stale": bool(freshness["is_stale"]),
+        "source": report.source,
+    }
+    return {
+        "state": "stale" if freshness["is_stale"] else "available",
+        "message": freshness["status_message"],
+        "report": payload,
+        "can_send": not stale_blocked,
+        "blocked_reason": "The report exceeds the configured age limit and stale_policy is set to block." if stale_blocked else None,
+    }
+
+
+def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
+    email = config["email"]
+    location = config["location"]
+    dashboard = config.get("dashboard", {})
+    return {
+        "device_name": str(config["device"]["name"]),
+        "timezone": str(config.get("timezone", "Asia/Ho_Chi_Minh")),
+        "max_age_minutes": int(location.get("max_age_minutes", 360)),
+        "stale_policy": str(location.get("stale_policy", "warn")),
+        "coordinate_precision": int(location.get("coordinate_precision", 6)),
+        "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
+        "sender": str(email.get("sender", "")),
+        "recipients": list(email.get("recipients", [])),
+        "subject": str(email.get("subject", "FineTrack Location — {device_name}")),
+    }
+
+
+def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("Settings payload must be a JSON object")
+    allowed_fields = {"max_age_minutes", "stale_policy", "coordinate_precision", "refresh_seconds", "recipients", "subject"}
+    unknown_fields = set(payload) - allowed_fields
+    if unknown_fields:
+        raise ValueError("Unsupported settings field: " + ", ".join(sorted(str(item) for item in unknown_fields)))
+    updated = copy.deepcopy(config)
+
+    if "max_age_minutes" in payload:
+        value = payload["max_age_minutes"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10080:
+            raise ValueError("Maximum location age must be an integer from 1 to 10080 minutes")
+        updated["location"]["max_age_minutes"] = value
+
+    if "stale_policy" in payload:
+        value = payload["stale_policy"]
+        if not isinstance(value, str) or value not in {"warn", "block"}:
+            raise ValueError("Stale-location policy must be 'warn' or 'block'")
+        updated["location"]["stale_policy"] = value
+
+    if "coordinate_precision" in payload:
+        value = payload["coordinate_precision"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 8:
+            raise ValueError("Coordinate precision must be an integer from 0 to 8")
+        updated["location"]["coordinate_precision"] = value
+
+    if "refresh_seconds" in payload:
+        value = payload["refresh_seconds"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 10 <= value <= 600:
+            raise ValueError("Dashboard refresh interval must be 10–600 seconds")
+        updated.setdefault("dashboard", {})["refresh_seconds"] = value
+
+    if "recipients" in payload:
+        value = payload["recipients"]
+        if not isinstance(value, list) or not 1 <= len(value) <= 10:
+            raise ValueError("Provide between 1 and 10 recipient email addresses")
+        cleaned: list[str] = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("Every recipient must be an email address")
+            address = item.strip()
+            _, parsed = parseaddr(address)
+            if parsed != address or "@" not in address or any(ch in address for ch in "\r\n"):
+                raise ValueError(f"Invalid recipient email address: {address[:80]}")
+            if address.lower().endswith("@example.com") or address.lower().startswith("your-"):
+                raise ValueError("Example placeholder addresses cannot be saved")
+            if address not in cleaned:
+                cleaned.append(address)
+        if not cleaned:
+            raise ValueError("At least one recipient is required")
+        updated["email"]["recipients"] = cleaned
+
+    if "subject" in payload:
+        value = payload["subject"]
+        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\r\n"):
+            raise ValueError("Email subject must be 1–180 characters on one line")
+        placeholders = re.findall(r"\{([^{}]+)\}", value)
+        if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
+            raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
+        try:
+            value.format(device_name="FineTrack", test_prefix="")
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only") from exc
+        updated["email"]["subject"] = value.strip()
+
+    return updated
+
+
+def _settings_storage_path(root: Path, config: dict[str, Any]) -> Path:
+    raw = str(config.get("dashboard", {}).get("settings_file", "data/dashboard_settings.json"))
+    candidate = Path(raw).expanduser()
+    return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+
+
+def _save_dashboard_settings(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        temporary.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(temporary, path)
+
+
+def _load_dashboard_settings(config: dict[str, Any], path: Path, logger: logging.Logger) -> dict[str, Any]:
+    if not path.exists():
+        return config
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return _validate_settings_update(config, saved)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        logger.error("Ignoring invalid dashboard settings file (%s)", exc.__class__.__name__)
+        return config
+
+
+def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) -> None:
+    settings = config["webhook"]
+    if not settings.get("enabled", False):
+        raise DashboardConfigurationError("Private dashboard/API is disabled in config.json (webhook.enabled must be true)")
+
+    token = os.getenv("FTRACK_WEBHOOK_TOKEN", "").strip()
+    if len(token) < 32:
+        raise DashboardConfigurationError("Set FTRACK_WEBHOOK_TOKEN to a random value of at least 32 characters in .env")
+
+    bind = str(settings.get("bind", "127.0.0.1"))
+    port = int(settings.get("port", 8787))
+    legacy_send_path = str(settings.get("path", "/send"))
+    if not legacy_send_path.startswith("/") or "?" in legacy_send_path or "#" in legacy_send_path:
+        raise DashboardConfigurationError("webhook.path must be a simple absolute path, e.g. /send")
+    _validate_bind_address(bind, bool(settings.get("allow_tailscale_only", True)))
+
+    cooldown = max(0, int(settings.get("cooldown_seconds", 30)))
+    settings_path = _settings_storage_path(root, config)
+    config = _load_dashboard_settings(config, settings_path, logger)
+    shared: dict[str, Any] = {
+        "config": config,
+        "last_request": 0.0,
+        "lock": threading.RLock(),
+    }
+    activity_path = _activity_path(root, config)
+    static_root = Path(__file__).resolve().parents[1] / "static"
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "FineTrackDashboard/0.2"
+        sys_version = ""
+
+        def log_message(self, format: str, *args: Any) -> None:
+            # Do not log Authorization headers, request bodies, coordinates, or query strings.
+            logger.info("Dashboard HTTP %s %s", self.command, urlsplit(self.path).path[:100])
+
+        def _reply(self, code: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self._security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _security_headers(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' https://unpkg.com; "
+                "style-src 'self' https://unpkg.com 'unsafe-inline'; "
+                "img-src 'self' data: https://tile.openstreetmap.org; "
+                "connect-src 'self'; font-src 'self' data:; object-src 'none'; "
+                "base-uri 'self'; frame-ancestors 'none'",
+            )
+
+        def _authorized(self) -> bool:
+            supplied = self.headers.get("Authorization", "")
+            return hmac.compare_digest(supplied, "Bearer " + token)
+
+        def _require_auth(self) -> bool:
+            if self._authorized():
+                return True
+            self._reply(401, {"ok": False, "error": "unauthorized"})
+            return False
+
+        def _read_json(self, maximum: int = 8192) -> Any:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError as exc:
+                raise ValueError("Invalid Content-Length") from exc
+            if length < 0 or length > maximum:
+                raise ValueError("Request body is too large")
+            if length == 0:
+                return {}
+            try:
+                return json.loads(self.rfile.read(length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("Request body must be valid JSON") from exc
+
+        def _serve_file(self, path: Path, content_type: str) -> None:
+            try:
+                body = path.read_bytes()
+            except OSError:
+                self._reply(404, {"ok": False, "error": "asset_not_found"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self._security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            request_path = urlsplit(self.path).path
+            if request_path == "/health":
+                self._reply(200, {"ok": True, "service": "finetrack-mailer"})
+                return
+            if request_path == "/":
+                self._serve_file(static_root / "index.html", "text/html; charset=utf-8")
+                return
+            if request_path in _ASSETS:
+                filename, content_type = _ASSETS[request_path]
+                self._serve_file(static_root / filename, content_type)
+                return
+            if request_path.startswith("/api/") and not self._require_auth():
+                return
+            if request_path == "/api/status":
+                with shared["lock"]:
+                    current_config = shared["config"]
+                    status = _format_report(current_config, root)
+                    payload = {
+                        "ok": True,
+                        "service": "online",
+                        "version": "0.2.0",
+                        "device_name": current_config["device"]["name"],
+                        "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
+                        "recipient_count": len(current_config["email"].get("recipients", [])),
+                        "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
+                        "location": status,
+                        "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
+                        "server_time": datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
+                    }
+                self._reply(200, payload)
+                return
+            if request_path == "/api/history":
+                self._reply(200, {"ok": True, "events": _read_activity(activity_path)})
+                return
+            if request_path == "/api/settings":
+                with shared["lock"]:
+                    self._reply(200, {"ok": True, "settings": _public_settings(shared["config"])})
+                return
+            self._reply(404, {"ok": False, "error": "not_found"})
+
+        def do_POST(self) -> None:
+            request_path = urlsplit(self.path).path
+            if request_path not in {"/api/send", "/api/settings", legacy_send_path}:
+                self._reply(404, {"ok": False, "error": "not_found"})
+                return
+            if not self._require_auth():
+                return
+
+            try:
+                payload = self._read_json()
+            except ValueError as exc:
+                self._reply(400, {"ok": False, "error": str(exc)})
+                return
+
+            if request_path == "/api/settings":
+                try:
+                    with shared["lock"]:
+                        updated = _validate_settings_update(shared["config"], payload)
+                        saved_payload = {
+                            "max_age_minutes": updated["location"].get("max_age_minutes", 360),
+                            "stale_policy": updated["location"].get("stale_policy", "warn"),
+                            "coordinate_precision": updated["location"].get("coordinate_precision", 6),
+                            "refresh_seconds": updated.get("dashboard", {}).get("refresh_seconds", 30),
+                            "recipients": updated["email"].get("recipients", []),
+                            "subject": updated["email"].get("subject", "FineTrack Location — {device_name}"),
+                        }
+                        _save_dashboard_settings(settings_path, saved_payload)
+                        shared["config"] = updated
+                    logger.info("Dashboard settings updated")
+                    self._reply(200, {"ok": True, "settings": _public_settings(updated)})
+                except (ValueError, OSError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:200]})
+                return
+
+            if not isinstance(payload, dict) or payload.get("action", "send") != "send":
+                self._reply(400, {"ok": False, "error": "unsupported_action"})
+                return
+
+            with shared["lock"]:
+                now = time.monotonic()
+                wait_left = cooldown - (now - shared["last_request"])
+                if wait_left > 0:
+                    self._reply(429, {"ok": False, "error": "cooldown", "retry_after_seconds": int(wait_left) + 1})
+                    return
+                shared["last_request"] = now
+                current_config = shared["config"]
+
+            try:
+                report = get_provider(current_config, root).get_location()
+                send_location_email(report, current_config, root, logger)
+                timestamp = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
+                try:
+                    _append_activity(activity_path, {
+                        "timestamp": timestamp,
+                        "kind": "success",
+                        "title": "Location email sent",
+                        "detail": f"Delivered to {len(current_config['email'].get('recipients', []))} recipient(s)",
+                    })
+                except OSError:
+                    logger.exception("Email sent, but dashboard activity could not be written")
+                logger.info("Dashboard-triggered location email sent")
+                self._reply(200, {"ok": True, "message": "Location email sent successfully"})
+            except LocationError as exc:
+                try:
+                    _append_activity(activity_path, {
+                        "timestamp": datetime.now().astimezone().isoformat(),
+                        "kind": "warning",
+                        "title": "Location email not sent",
+                        "detail": str(exc)[:180],
+                    })
+                except OSError:
+                    logger.exception("Could not record failed location request in dashboard activity")
+                self._reply(409, {"ok": False, "error": str(exc)[:240]})
+            except Exception as exc:
+                logger.exception("Dashboard-triggered send failed")
+                try:
+                    _append_activity(activity_path, {
+                        "timestamp": datetime.now().astimezone().isoformat(),
+                        "kind": "error",
+                        "title": "Email delivery failed",
+                        "detail": f"{exc.__class__.__name__}: {str(exc)[:140]}",
+                    })
+                except OSError:
+                    logger.exception("Could not record failed email delivery in dashboard activity")
+                self._reply(502, {"ok": False, "error": f"Email delivery failed ({exc.__class__.__name__})"})
+
+    server = ThreadingHTTPServer((bind, port), Handler)
+    server.daemon_threads = True
+    logger.info("FineTrack private dashboard listening on %s:%d", bind, port)
+    print(f"FineTrack private dashboard listening on http://{bind}:{port}/")
+    print("API requires Authorization: Bearer <token>; /health remains public on the Tailscale interface.")
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        print("Stopping FineTrack dashboard...")
+    finally:
+        server.server_close()

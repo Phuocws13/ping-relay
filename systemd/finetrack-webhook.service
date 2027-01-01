@@ -1,0 +1,25 @@
+[Unit]
+Description=FineTrack private map dashboard and authenticated location email API
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/finetrack-mailer
+EnvironmentFile=-/home/pi/finetrack-mailer/.env
+ExecStart=/home/pi/finetrack-mailer/.venv/bin/python -m finetrack_mailer serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/home/pi/finetrack-mailer/logs /home/pi/finetrack-mailer/data
+
+[Install]
+WantedBy=multi-user.target

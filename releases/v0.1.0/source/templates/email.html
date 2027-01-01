@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FineTrack Location Report</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #f3f5f8; color: #182230; font-family: Arial, Helvetica, sans-serif; }
+    .card { max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e3e8ef; border-radius: 14px; overflow: hidden; }
+    .header { padding: 24px 26px; background: #152238; color: #ffffff; }
+    .header h1 { margin: 0; font-size: 21px; }
+    .header p { margin: 7px 0 0; color: #d5dfed; font-size: 13px; }
+    .content { padding: 24px 26px; }
+    .notice { padding: 12px 14px; border-radius: 8px; background: #fff4d6; color: #694b00; font-size: 13px; line-height: 1.5; margin-bottom: 18px; }
+    .label { color: #657387; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 5px; }
+    .value { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 18px 0; }
+    .item { padding: 13px; background: #f7f9fc; border-radius: 8px; }
+    .map { display: inline-block; margin-top: 8px; padding: 12px 17px; background: #1769d2; border-radius: 8px; color: #ffffff !important; text-decoration: none; font-weight: 600; }
+    .status { font-size: 13px; line-height: 1.55; color: #536276; margin-top: 18px; }
+    .footer { padding: 16px 26px; border-top: 1px solid #edf0f4; color: #7a8798; font-size: 11px; line-height: 1.5; }
+    @media (max-width: 480px) { body { padding: 8px; } .grid { grid-template-columns: 1fr; } .content, .header, .footer { padding-left: 18px; padding-right: 18px; } }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header class="header">
+      <h1>FineTrack Location Report</h1>
+      <p>$device_name</p>
+    </header>
+    <section class="content">
+      <div class="notice"><strong>$freshness</strong><br>$status_message</div>
+      <div class="grid">
+        <div class="item"><div class="label">Coordinates</div><div class="value">$coordinates</div></div>
+        <div class="item"><div class="label">Last reported</div><div class="value">$last_reported_at</div></div>
+        <div class="item"><div class="label">Report age</div><div class="value">$age_text</div></div>
+        <div class="item"><div class="label">Report source</div><div class="value">$source</div></div>
+      </div>
+      <a class="map" href="$map_url">Open location in Google Maps</a>
+      <p class="status">Retrieved by the Raspberry Pi at $retrieved_at ($timezone). A Find My location is a network-reported location and may not be live or exact.</p>
+    </section>
+    <footer class="footer">Automatic location report from your FineTrack Mailer. Treat location links as private. Do not forward this message to people who should not see the device's location.</footer>
+  </main>
+</body>
+</html>
