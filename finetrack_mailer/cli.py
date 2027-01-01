@@ -109,7 +109,7 @@ def _setup_login(root: Path) -> int:
         print("Password must contain 12–1024 characters.", file=sys.stderr)
         return 2
     confirmation = getpass("Confirm dashboard password: ")
-    if not secrets.compare_digest(password, confirmation):
+    if not secrets.compare_digest(password.encode("utf-8"), confirmation.encode("utf-8")):
         print("Passwords did not match; no changes were made.", file=sys.stderr)
         return 2
 
@@ -156,7 +156,7 @@ def _setup_login(root: Path) -> int:
     return 0
 
 
-def _run(args: argparse.Namespace) -> int:def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace) -> int:
     config, root = load_config(args.config)
     load_environment(root / ".env")
 
