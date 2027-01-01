@@ -525,6 +525,10 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
     def test_map_workspace_uses_a_single_slide_in_details_drawer(self):
         self.assertIn("function setDrawerOpen", self.javascript)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
+        self.assertIn('peek.inert = open', self.javascript)
+        resize_start = self.javascript.index("function syncResponsivePanel")
+        resize_end = self.javascript.index("syncResponsivePanel(true)", resize_start)
+        self.assertNotIn("setDrawerOpen(false, false)", self.javascript[resize_start:resize_end])
         self.assertIn('const menuButton = $("mapMenuButton")', self.javascript)
         self.assertIn(".app-shell.drawer-open .sidebar", self.css)
         self.assertIn(".map-categories", self.css)
