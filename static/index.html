@@ -22,6 +22,16 @@
         <div class="header-actions">
           <button class="icon-button" id="sidebarToggle" title="Collapse details panel" aria-label="Collapse details panel" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
           <button class="icon-button" id="lockButton" title="Lock dashboard" aria-label="Lock dashboard"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></button>
+          <div class="more-menu-container" id="moreMenuContainer">
+            <button class="icon-button more-menu-button" id="moreMenuButton" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
+              <span class="more-menu-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            </button>
+            <div class="action-menu" id="moreMenu" role="menu" aria-label="Dashboard options" hidden>
+              <button type="button" role="menuitem" id="menuSettings">Dashboard settings</button>
+              <button type="button" role="menuitem" id="menuTheme">Toggle appearance</button>
+              <button type="button" role="menuitem" id="menuLock">Lock dashboard</button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -66,7 +76,19 @@
         <section class="activity-section location-history-section" id="locationHistorySection" hidden>
           <div class="section-heading"><span>Location history</span><button class="text-button" id="clearLocationHistory">Clear</button></div>
           <p class="muted-copy" id="locationHistoryStatus">History is disabled.</p>
-          <div class="activity-list" id="locationHistoryList"></div>
+          <div class="history-filters" aria-label="Filter location history by date">
+            <label class="history-date-field" for="historyFromInput">From<input id="historyFromInput" type="date"></label>
+            <label class="history-date-field" for="historyToInput">To<input id="historyToInput" type="date"></label>
+            <button class="history-apply" id="applyHistoryFilter" type="button">Apply</button>
+          </div>
+          <p class="history-route-stats" id="historyRouteStats">No reports in this date range.</p>
+          <div class="history-playback" id="historyPlayback" hidden>
+            <button class="history-play-button" id="historyPlayButton" type="button" aria-pressed="false" title="Play recorded reports in time order">Play</button>
+            <input id="historyTimelineInput" type="range" min="0" max="0" value="0" aria-label="Select a recorded location report">
+            <span class="history-time-label" id="historyTimelineLabel">—</span>
+          </div>
+          <p class="history-route-note">The line connects recorded reports. It is not a continuous GPS trace, and gaps between reports are unknown.</p>
+          <div class="history-point-list" id="locationHistoryList"></div>
         </section>
       </div>
 
@@ -74,7 +96,7 @@
         <div class="connection-status"><span class="status-dot status-online" id="serviceDot"></span><span id="serviceStatus">Connecting to Pi…</span></div>
         <div class="footer-actions">
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v0.7.0</span>
+          <span class="version-label">v0.8.0</span>
         </div>
       </footer>
     </aside>
@@ -146,7 +168,7 @@
           <label class="history-toggle" for="historyEnabledInput"><input id="historyEnabledInput" type="checkbox"> Enable private location history</label>
           <label for="historyRetentionInput">Automatically delete history after</label>
           <select id="historyRetentionInput"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days (recommended)</option><option value="14">14 days</option></select>
-          <p class="settings-hint">Off by default. When enabled, PingRelay automatically checks the location source in the background while the service is running, even with the dashboard closed. It uses the Automatic refresh interval. Simulated TEST reports are never saved, and you can clear history at any time.</p>
+          <p class="settings-hint">Off by default. When enabled, PingRelay checks the location source in the background while the service is running, even with the dashboard closed. It uses the Automatic refresh interval and saves each new report once. Simulated TEST reports are never saved. Only collect reports from a tracker whose location has been knowingly shared with you.</p>
         </section>
         <section class="settings-group"><h3>Appearance</h3>
           <label for="themeInput">Theme</label>
