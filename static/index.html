@@ -14,6 +14,7 @@
 <body>
   <div class="app-shell" id="appShell" hidden inert aria-hidden="true">
     <aside class="sidebar" id="detailsPanel">
+      <button class="sheet-grabber" id="sheetGrabber" type="button" aria-label="Close tracker details"><span></span></button>
       <header class="side-header">
         <a class="brand" href="/" aria-label="PingRelay home">
           <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
@@ -122,14 +123,43 @@
           <button type="button" class="map-category" data-map-section="activityDisclosure" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span></button>
         </nav>
         <div class="map-toolbar" aria-label="Map controls">
-          <button class="map-tool" id="locateButton" title="Center on tracker (L)" aria-label="Center on tracker (L)" aria-keyshortcuts="L" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
           <button class="map-tool theme-tool" id="themeButton" title="Toggle light and dark mode" aria-label="Toggle light and dark mode"><svg viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg></button>
           <button class="map-tool" id="mapRefreshButton" title="Check for the latest location report (R)" aria-label="Check for the latest location report (R)" aria-keyshortcuts="R"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
         </div>
       </div>
+      <div class="map-side-controls" aria-label="Map controls">
+        <div class="map-layers-control">
+          <button class="map-side-button" id="mapLayersButton" type="button" aria-label="Choose map layer" title="Choose map layer" aria-expanded="false" aria-controls="mapLayersMenu" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+          </button>
+          <div class="map-layer-menu" id="mapLayersMenu" role="group" aria-label="Map layer" hidden>
+            <div class="map-layer-menu-title">Map type</div>
+            <button class="map-layer-option is-active" type="button" data-map-layer="street" aria-pressed="true">
+              <span class="map-layer-preview street" aria-hidden="true"></span>
+              <span><strong>Street</strong><small>Roads and labels</small></span>
+            </button>
+            <button class="map-layer-option" type="button" data-map-layer="satellite" aria-pressed="false">
+              <span class="map-layer-preview satellite" aria-hidden="true"></span>
+              <span><strong>Satellite</strong><small>World imagery</small></span>
+            </button>
+          </div>
+        </div>
+        <button class="map-side-button" id="locateButton" type="button" title="Center on tracker (L)" aria-label="Center on tracker (L)" aria-keyshortcuts="L" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        </button>
+        <div class="map-zoom-control" aria-label="Zoom controls">
+          <button type="button" id="mapZoomIn" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <span aria-hidden="true"></span>
+          <button type="button" id="mapZoomOut" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        </div>
+      </div>
       <div class="map-empty-state" id="mapEmptyState"><div class="empty-map-symbol"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><strong>Waiting for a location report</strong><span>Use Refresh to re-read the latest report available from your configured location source.</span></div>
-      <div class="map-attribution-note">Map tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
       <div class="map-bottom-card" id="mapBottomCard" hidden><div class="map-bottom-copy"><span class="micro-label">LAST REPORTED POSITION</span><strong id="mapBottomCoordinates">—</strong><small id="mapBottomAge">—</small></div><a id="mapBottomLink" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></a></div>
+      <button class="mobile-sheet-peek" id="mobileSheetPeek" type="button" aria-label="Open tracker details" aria-controls="detailsPanel">
+        <span class="mobile-peek-grip" aria-hidden="true"></span>
+        <span class="mobile-peek-copy"><strong id="mobilePeekTitle">Tracker details</strong><small id="mobilePeekSummary">Open to view the latest report and activity</small></span>
+        <svg class="mobile-peek-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5"/></svg>
+      </button>
     </main>
   </div>
 
