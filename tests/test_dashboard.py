@@ -15,6 +15,8 @@ from finetrack_mailer.dashboard import (
     _read_activity,
     _save_dashboard_settings,
     _validate_settings_update,
+    hash_dashboard_password,
+    verify_dashboard_password,
 )
 
 
@@ -42,6 +44,19 @@ def sample_config() -> dict:
 
 
 class DashboardTests(unittest.TestCase):
+    def test_dashboard_password_hash_is_salted_and_verifies(self):
+        password = "correct horse battery staple 2027"
+        first = hash_dashboard_password(password)
+        second = hash_dashboard_password(password)
+        self.assertNotEqual(first, second, "each password hash must use a fresh salt")
+        self.assertTrue(verify_dashboard_password(password, first))
+        self.assertFalse(verify_dashboard_password("wrong password", first))
+        self.assertFalse(verify_dashboard_password(password, "not-a-valid-hash"))
+
+    def test_dashboard_password_hash_rejects_short_password(self):
+        with self.assertRaises(ValueError):
+            hash_dashboard_password("too-short")
+
     def test_settings_update_accepts_safe_values(self):
         config = sample_config()
         updated = _validate_settings_update(config, {
