@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.2.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.3.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -20,6 +20,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX waypoints; GPX does not connect observations into an inferred route.
+- Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
@@ -112,7 +113,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.2.1) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.3.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -125,6 +126,47 @@ systemctl list-timers ping-relay-send.timer
 ```
 
 The example timer is set for 07:00 in the Pi's local time. Review the unit and schedule before enabling it.
+
+## Backups and recovery
+
+Automatic backups are enabled by default. When the dashboard service starts, its background backup worker checks whether a verified backup exists within the configured interval. It creates one when needed, then checks again at the next interval. The default schedule is one backup every 24 hours, keeping the newest 7 archives in the project-root `backups/` directory.
+
+Configure the schedule in `config.json`:
+
+```json
+"backup": {
+  "enabled": true,
+  "interval_hours": 24,
+  "retention_count": 7,
+  "directory": "backups"
+}
+```
+
+The interval can be 1–168 hours and retention can be 1–30 archives. The directory must be a relative path inside the Git-ignored `backups/` subtree. Older installations receive these defaults automatically when configuration is loaded.
+
+Create and inspect backups with the CLI:
+
+```bash
+./ping-relay backup
+./ping-relay backup-list
+./ping-relay backup-verify --file backups/NAME.tar.gz
+```
+
+A backup includes the active configuration file, `.env` when present, and regular files under `data/` (including dashboard settings, activity, location history, and its history checkpoint). Transient `.tmp` files, logs, the virtual environment, Git metadata, and existing backup archives are excluded. The archive includes a manifest with file sizes and SHA-256 checksums; creation verifies the completed archive before publishing it.
+
+To restore a snapshot, stop the service first. Restore verifies the archive before changing files and creates a new pre-restore safety backup automatically:
+
+```bash
+sudo systemctl stop ping-relay.service
+./ping-relay backup-restore --file backups/NAME.tar.gz --confirm
+./ping-relay check
+sudo systemctl start ping-relay.service
+sudo systemctl status ping-relay.service --no-pager
+```
+
+Restore writes each file through a temporary file and atomic replacement; the complete multi-file restore is not one transaction. It does not delete files that are absent from the selected archive. The pre-restore safety snapshot is retained in `backups/`; check the command output for its filename. If a restore stops partway through, that safety snapshot can itself be selected with `backup-restore` to reapply the files it contains. Review restored settings before restarting the service. Backups restore application state, not application source code or the Python virtual environment.
+
+**Privacy and durability:** `backups/` is created with owner-only directory permissions (0700), and archives are owner-readable/writable only (0600). Backups contain SMTP credentials, dashboard authentication settings, and potentially precise location history. They are **not encrypted** and remain on the same Pi storage; filesystem permissions do not protect them from a compromised Pi account or a failed SD card. Keep this directory private and make a separate encrypted/off-device copy if you need disaster recovery.
 
 ## Dashboard settings
 
@@ -191,10 +233,12 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
 - CSV and GPX history exports are served only through the authenticated API. Export files contain precise coordinates and timestamps; store and share them as private location data.
 - Location history is disabled by default. When enabled in Dashboard Settings, the PingRelay service checks the configured provider in the background at the Automatic refresh interval and stores only unique real reports in `data/location_history.jsonl`, even when no browser is connected. Simulated TEST reports are excluded. Collection stops when the setting is disabled or the service stops. Retention is 1, 3, 7, or 14 days (7 by default). Clearing or expiring a report does not immediately re-add an unchanged source report: a private, permission-restricted SHA-256 checkpoint in `data/location_history.jsonl.cursor` remembers only its fingerprint, not its coordinates. This is precise location data: keep it private and use the shortest retention that meets your needs.
+- Backup archives include `.env`, configuration, and saved application data. They are stored locally in `backups/` with owner-only permissions but are not encrypted. Keep archives private and copy them securely off the Pi for protection against device or storage failure.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
 
+- **1.3.0** — Added scheduled protected backups of configuration, `.env`, and application data, manifest/SHA-256 verification, retention, manual backup-list/verify commands, guarded restore with a pre-restore safety snapshot, and backup health diagnostics.
 - **1.2.1** — Fixed a diagnostics `NameError` by importing the shared project-path resolver used for provider and log-file checks.
 - **1.2.0** — Fixed the stale overflow-menu callback left in Settings loading and added an authenticated diagnostics view for process uptime, provider/bridge state, SMTP configuration and last delivery, local storage, network bind scope, and history-worker status. SMTP and Tailscale connectivity are explicitly distinguished from local configuration checks.
 - **1.1.0** — Simplified the dashboard by removing repeated controls, collapsing Recent Activity by default, adding timezone-correct history date presets, one-tap Google Maps link copying, and keyboard shortcuts (R refresh, L locate, D details, Escape close). Reduced the desktop sidebar width and tightened report summary cards.

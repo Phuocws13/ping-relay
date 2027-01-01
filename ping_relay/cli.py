@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import __version__
+from .backups import BackupError, create_backup, list_backups, resolve_backup_directory, restore_backup, verify_backup
 from .config import ConfigError, PROJECT_ROOT, load_config, load_environment, resolve_project_path
 from .email_service import build_message, send_location_email, send_message
 from .location import get_provider
@@ -45,6 +46,13 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="Show non-sensitive service readiness")
     commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
     commands.add_parser("setup-login", help="Set the dashboard username and password hash in .env")
+    commands.add_parser("backup", help="Create and verify a protected backup of config and application data")
+    commands.add_parser("backup-list", help="List available protected PingRelay backups")
+    backup_verify = commands.add_parser("backup-verify", help="Verify a backup archive and every file checksum")
+    backup_verify.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
+    backup_restore = commands.add_parser("backup-restore", help="Restore config and data from a verified backup")
+    backup_restore.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
+    backup_restore.add_argument("--confirm", action="store_true", help="Confirm service is stopped and files may be replaced")
     simulator = commands.add_parser("simulate-location", help="Write a clearly marked test report to a separate JSON file")
     simulator.add_argument("--latitude", type=float, default=0.0, help="Test latitude (default: 0)")
     simulator.add_argument("--longitude", type=float, default=0.0, help="Test longitude (default: 0)")
@@ -71,6 +79,100 @@ def _test_report(config: dict) -> LocationReport:
 def _get_report(config: dict, root: Path) -> LocationReport:
     provider = get_provider(config, root)
     return provider.get_location()
+
+
+def _backup_file_argument(root: Path, value: Path, settings: dict | None = None) -> Path:
+    candidate = value.expanduser()
+    if candidate.is_absolute():
+        return candidate
+    resolved = resolve_project_path(root, str(candidate))
+    if resolved.exists():
+        return resolved
+    return resolve_backup_directory(root, settings) / candidate
+
+
+def _backup_recovery_context(
+    args: argparse.Namespace,
+) -> tuple[Path, Path, dict, Path, int]:
+    """Resolve recovery paths even when the active JSON config is damaged."""
+    config_file = args.config.expanduser().resolve() if args.config else (PROJECT_ROOT / "config.json")
+    root = config_file.parent.resolve()
+    backup_settings: dict = {}
+    try:
+        raw_config = json.loads(config_file.read_text(encoding="utf-8"))
+        if isinstance(raw_config, dict) and isinstance(raw_config.get("backup", {}), dict):
+            backup_settings = raw_config.get("backup", {})
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        # A damaged or missing config is exactly when recovery may be needed.
+        backup_settings = {}
+
+    try:
+        backup_directory = resolve_backup_directory(root, backup_settings)
+    except BackupError:
+        backup_settings = {}
+        backup_directory = resolve_backup_directory(root)
+
+    retention_count = backup_settings.get("retention_count", 7)
+    if isinstance(retention_count, bool) or not isinstance(retention_count, int) or not 1 <= retention_count <= 30:
+        retention_count = 7
+    return root, config_file, backup_settings, backup_directory, retention_count
+
+
+def _run_backup_list(args: argparse.Namespace) -> int:
+    root, _config_file, settings, directory, _retention = _backup_recovery_context(args)
+    backups = list_backups(directory)
+    if not backups:
+        print("No PingRelay backups found.")
+        return 0
+    print("PingRelay backups (newest first):")
+    for item in backups:
+        purpose = item.get("purpose", "backup")
+        print(f"- {item['file']} | {item['created_at']} | {item['archive_bytes']} bytes | {purpose}")
+    return 0
+
+
+def _run_backup_verify(args: argparse.Namespace) -> int:
+    root, _config_file, settings, _directory, _retention = _backup_recovery_context(args)
+    result = verify_backup(_backup_file_argument(root, args.file, settings))
+    _print_backup_summary(result)
+    return 0
+
+
+def _run_backup_restore(args: argparse.Namespace) -> int:
+    """Restore without depending on the current config being loadable."""
+    if not args.confirm:
+        print(
+            "Refusing to restore without --confirm. Stop ping-relay.service first, then rerun with --confirm.",
+            file=sys.stderr,
+        )
+        return 2
+
+    root, config_file, settings, directory, retention = _backup_recovery_context(args)
+    source = _backup_file_argument(root, args.file, settings)
+    result = restore_backup(
+        source,
+        root,
+        config_file=config_file,
+        backup_dir=directory,
+        app_version=__version__,
+        retention_count=retention,
+    )
+    print(f"Restored {result['restored_files']} file(s) from {result['source_backup']}.")
+    print(f"Pre-restore safety backup: {result['safety_backup']}")
+    print("Existing files not present in the selected backup were left untouched.")
+    if result.get("pruned"):
+        print(f"Old backups removed by retention: {len(result['pruned'])}")
+    print("Review the restored config and .env, then start ping-relay.service manually.")
+    return 0
+
+def _print_backup_summary(result: dict) -> None:
+    print(f"Backup: {result['path']}")
+    print(f"Created: {result['created_at']}")
+    print(f"Files: {result['file_count']}")
+    if result.get("purpose") == "pre_restore_safety":
+        print("Snapshot type: pre-restore safety copy")
+    print(f"Archive size: {result['archive_bytes']} bytes")
+    print("Verification: passed (manifest and SHA-256 checksums)")
 
 
 def _smtp_ready() -> bool:
@@ -100,7 +202,10 @@ def _print_status(config: dict, root: Path) -> None:
     print(f"Dashboard/API token loaded: {'yes' if len((os.getenv('PINGRELAY_API_TOKEN', '') or os.getenv('FTRACK_WEBHOOK_TOKEN', '')).strip()) >= 32 else 'no'}")
     print(f"Dashboard username configured: {'yes' if os.getenv('PINGRELAY_USERNAME', '').strip() else 'no'}")
     print(f"Dashboard password hash configured: {'yes' if os.getenv('PINGRELAY_PASSWORD_HASH', '').strip() else 'no'}")
-    print("Location history: disabled by default; no coordinates are logged by this app")
+    history_state = config.get("dashboard", {}).get("history_enabled", False)
+    backup = config.get("backup", {})
+    print(f"Location history: {'enabled' if history_state else 'disabled'}")
+    print(f"Automatic backups: {'enabled' if backup.get('enabled', True) else 'disabled'} (every {backup.get('interval_hours', 24)}h; keep {backup.get('retention_count', 7)})")
 
 
 def _setup_login(root: Path) -> int:
@@ -162,6 +267,13 @@ def _setup_login(root: Path) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if args.command == "backup-list":
+        return _run_backup_list(args)
+    if args.command == "backup-verify":
+        return _run_backup_verify(args)
+    if args.command == "backup-restore":
+        return _run_backup_restore(args)
+
     config, root = load_config(args.config)
     load_environment(root / ".env")
 
@@ -172,6 +284,23 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "setup-login":
         return _setup_login(root)
+
+    backup_settings = config.get("backup", {})
+    backup_directory = resolve_backup_directory(root, backup_settings)
+    config_file = args.config.expanduser().resolve() if args.config else (root / "config.json")
+
+    if args.command == "backup":
+        result = create_backup(
+            root,
+            config_file=config_file,
+            backup_dir=backup_directory,
+            app_version=__version__,
+            retention_count=int(backup_settings.get("retention_count", 7)),
+        )
+        _print_backup_summary(result)
+        if result.get("pruned"):
+            print(f"Old backups removed by retention: {len(result['pruned'])}")
+        return 0
 
     if args.command == "simulate-location":
         output = resolve_project_path(root, str(args.output))
@@ -245,7 +374,7 @@ def _run(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "serve":
-        run_dashboard(config, root, logger)
+        run_dashboard(config, root, logger, config_file=config_file)
         return 0
 
     raise RuntimeError("Unknown command")
@@ -255,7 +384,7 @@ def main() -> int:
     args = _parser().parse_args()
     try:
         return _run(args)
-    except (ConfigError, ValueError, RuntimeError, OSError) as exc:
+    except (BackupError, ConfigError, ValueError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:

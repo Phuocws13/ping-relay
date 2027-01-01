@@ -1,0 +1,42 @@
+name: PingRelay tests
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pingrelay-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out SHA-256 Git repository
+        env:
+          REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "+refs/heads/${REF}:refs/remotes/origin/${REF}"
+          git checkout --detach "refs/remotes/origin/${REF}"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile application and tests
+        run: python -m compileall -q ping_relay tests
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v

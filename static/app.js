@@ -699,7 +699,7 @@
   function diagnosticTone(state) {
     if (["online", "available", "sent", "healthy", "writable", "collecting", "configured", "readable", "tailscale_configured"].includes(state)) return "good";
     if (["unavailable", "failed", "not_writable", "low_space", "invalid"].includes(state)) return "bad";
-    if (["stale", "test", "waiting", "not_checked", "not_implemented", "needs_setup", "missing", "not_sent", "worker_stopped", "loopback", "warning"].includes(state)) return "warn";
+    if (["stale", "test", "waiting", "backup_pending", "not_checked", "not_implemented", "needs_setup", "missing", "not_sent", "worker_stopped", "loopback", "warning"].includes(state)) return "warn";
     return "neutral";
   }
 
@@ -714,7 +714,8 @@
       not_writable: "Not writable", missing: "Missing", invalid: "Invalid",
       configured: "Configured", needs_setup: "Needs setup", collecting: "Collecting",
       disabled: "Disabled", worker_stopped: "Worker stopped", loopback: "Loopback only",
-      tailscale_configured: "Tailscale IP configured", private_interface: "Specific interface"
+      tailscale_configured: "Tailscale IP configured", private_interface: "Specific interface",
+      backup_pending: "First backup pending", snapshot_present: "Snapshot found (verify before restore)"
     };
     return labels[state] || String(state || "Unknown").replaceAll("_", " ");
   }
@@ -735,6 +736,7 @@
     const storage = data.storage || {};
     const network = data.network || {};
     const history = data.history || {};
+    const backups = data.backups || {};
     const lastAttempt = email.last_attempt || {};
     let providerState = provider.state || "not_checked";
     if (provider.adapter_state === "not_implemented") providerState = "not_implemented";
@@ -770,6 +772,14 @@
       ["Collection interval", (history.refresh_seconds || 30) + " seconds"],
       ["Collection worker", !history.enabled ? "Idle (history off)" : history.worker_running ? "Active" : "Worker stopped"]
     ];
+    const backupRows = [
+      ["Directory", (backups.directory || "backups") + " · " + diagnosticLabel(backups.directory_state)],
+      ["Available snapshots", String(backups.count ?? 0)],
+      ["Latest backup", formatDiagnosticTime(backups.latest_created_at)],
+      ["Schedule", (backups.interval_hours || 24) + " hours"],
+      ["Retention", (backups.retention_count || 7) + " snapshots"],
+      ["Backup worker", !backups.enabled ? "Disabled" : backups.worker_running ? "Active" : "Worker stopped"]
+    ];
 
     $("diagnosticsGrid").innerHTML = [
       diagnosticCard("PingRelay service", service.state || "unknown", "The authenticated dashboard API is responding.", [
@@ -787,7 +797,11 @@
       diagnosticCard("Location history", history.state || "disabled",
         history.enabled
           ? "Background history collection is enabled."
-          : "Background history collection is disabled; existing saved reports remain subject to retention.", historyRows)
+          : "Background history collection is disabled; existing saved reports remain subject to retention.", historyRows),
+      diagnosticCard("Backups", backups.state || "waiting",
+        backups.enabled
+          ? "Scheduled local backups include config, environment credentials, and application data."
+          : "Automatic backups are disabled. Manual backup and recovery commands remain available.", backupRows)
     ].join("");
     $("diagnosticsUpdated").textContent = "Checked " + formatDiagnosticTime(data.checked_at);
   }

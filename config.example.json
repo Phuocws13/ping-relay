@@ -33,6 +33,12 @@
     "allow_tailscale_only": true,
     "cooldown_seconds": 30
   },
+  "backup": {
+    "enabled": true,
+    "interval_hours": 24,
+    "retention_count": 7,
+    "directory": "backups"
+  },
   "dashboard": {
     "refresh_seconds": 30,
     "map_zoom": 15,

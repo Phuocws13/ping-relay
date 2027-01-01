@@ -113,8 +113,28 @@ def load_config(config_path: Path | None = None) -> tuple[dict[str, Any], Path]:
         raise ConfigError("logging.level must be a string")
 
     refresh_seconds = dashboard.get("refresh_seconds", 30)
-    if not isinstance(refresh_seconds, int) or not 10 <= refresh_seconds <= 600:
+    if not isinstance(refresh_seconds, int) or isinstance(refresh_seconds, bool) or not 10 <= refresh_seconds <= 600:
         raise ConfigError("dashboard.refresh_seconds must be an integer from 10 to 600")
+
+    backup = config.setdefault("backup", {})
+    if not isinstance(backup, dict):
+        raise ConfigError("'backup' must be a JSON object")
+    backup_enabled = backup.setdefault("enabled", True)
+    if not isinstance(backup_enabled, bool):
+        raise ConfigError("backup.enabled must be true or false")
+    backup_interval = backup.setdefault("interval_hours", 24)
+    if isinstance(backup_interval, bool) or not isinstance(backup_interval, int) or not 1 <= backup_interval <= 168:
+        raise ConfigError("backup.interval_hours must be an integer from 1 to 168")
+    backup_retention = backup.setdefault("retention_count", 7)
+    if isinstance(backup_retention, bool) or not isinstance(backup_retention, int) or not 1 <= backup_retention <= 30:
+        raise ConfigError("backup.retention_count must be an integer from 1 to 30")
+    backup_directory = backup.setdefault("directory", "backups")
+    if (not isinstance(backup_directory, str) or not backup_directory.strip()
+            or Path(backup_directory).is_absolute()
+            or not Path(backup_directory).parts
+            or any(part in {"", ".", ".."} for part in Path(backup_directory).parts)
+            or Path(backup_directory).parts[0] != "backups"):
+        raise ConfigError("backup.directory must be a safe relative path inside the Git-ignored backups/ directory")
     return config, path.parent
 
 
