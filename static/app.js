@@ -29,6 +29,9 @@
   let streetLayer = null;
   let satelliteLayer = null;
   let activeBaseLayer = "street";
+  let satelliteTileErrors = 0;
+  let satelliteTileHasLoaded = false;
+  let satelliteTileNoticeShown = false;
   let lastMapReportAt = null;
   let lastMarkerState = null;
   let refreshTimer = null;
@@ -145,6 +148,9 @@
     streetLayer = null;
     satelliteLayer = null;
     activeBaseLayer = "street";
+    satelliteTileErrors = 0;
+    satelliteTileHasLoaded = false;
+    satelliteTileNoticeShown = false;
     closeMapLayersMenu();
 
     $("unlockError").textContent = message;
@@ -208,9 +214,20 @@
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     });
-    satelliteLayer = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 19,
-      attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+      attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'
+    });
+    satelliteLayer.on("tileload", () => {
+      satelliteTileHasLoaded = true;
+    });
+    satelliteLayer.on("tileerror", () => {
+      if (activeBaseLayer !== "satellite" || satelliteTileHasLoaded || satelliteTileNoticeShown) return;
+      satelliteTileErrors += 1;
+      if (satelliteTileErrors >= 3) {
+        satelliteTileNoticeShown = true;
+        showToast("Satellite imagery could not be loaded from Esri. Check network access and try again.", "error", 6500);
+      }
     });
     streetLayer.addTo(map);
     activeBaseLayer = "street";
@@ -242,6 +259,11 @@
 
   function setMapLayer(name) {
     if (!map || !streetLayer || !satelliteLayer || !["street", "satellite"].includes(name)) return;
+    if (name === "satellite" && activeBaseLayer !== "satellite") {
+      satelliteTileErrors = 0;
+      satelliteTileHasLoaded = false;
+      satelliteTileNoticeShown = false;
+    }
     const nextLayer = name === "satellite" ? satelliteLayer : streetLayer;
     const currentLayer = activeBaseLayer === "satellite" ? satelliteLayer : streetLayer;
     if (currentLayer !== nextLayer && map.hasLayer(currentLayer)) map.removeLayer(currentLayer);
