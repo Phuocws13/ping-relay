@@ -382,6 +382,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin: 7px 0 8px; color: var(--muted);
   font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
+.history-export-actions {
+  display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 10px;
+}
+.history-export-actions[hidden] { display: none !important; }
+.history-export-button {
+  min-height: 34px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--panel); color: var(--ink);
+  font-size: 9.5px; font-weight: 750;
+}
+.history-export-button:hover:not(:disabled) {
+  border-color: rgba(37,99,235,.42); background: var(--soft); color: var(--blue);
+}
+:root[data-theme="dark"] .history-export-button { background: #1c2a3b; color: var(--ink); }
 .history-playback {
   display: grid; grid-template-columns: auto minmax(60px,1fr);
   align-items: center; gap: 8px; margin: 9px 0 6px;
