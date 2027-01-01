@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
@@ -90,16 +90,33 @@ def _activity_path(root: Path, config: dict[str, Any]) -> Path:
     return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
 
 
-def _format_report(config: dict[str, Any], root: Path) -> dict[str, Any]:
+def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = False) -> dict[str, Any]:
+    timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
+    checked_at = datetime.now(ZoneInfo(timezone_name)).isoformat()
     try:
-        report = get_provider(config, root).get_location()
+        provider = get_provider(config, root)
+        report = provider.refresh() if force_refresh else provider.get_location()
     except Exception as exc:
         message = str(exc)
-        state = "waiting" if "No location report exists" in message or "not installed yet" in message else "unavailable"
-        return {"state": state, "message": message[:240], "report": None, "can_send": False}
+        lowered = message.lower()
+        waiting_markers = (
+            "no location report exists",
+            "not installed yet",
+            "not been connected yet",
+            "not connected yet",
+            "waiting for first report",
+        )
+        state = "waiting" if any(marker in lowered for marker in waiting_markers) else "unavailable"
+        return {
+            "state": state,
+            "message": message[:240],
+            "report": None,
+            "can_send": False,
+            "checked_at": checked_at,
+        }
 
-    timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
-    # Status must still be able to display stale reports, even when send policy is set to block.
+    # Recalculate age on every status poll so a report can become stale while the
+    # page remains open, without needing a new coordinate report.
     status_config = copy.deepcopy(config)
     status_config["location"]["stale_policy"] = "warn"
     freshness = validate_freshness(report, status_config)
@@ -131,8 +148,8 @@ def _format_report(config: dict[str, Any], root: Path) -> dict[str, Any]:
         "report": payload,
         "can_send": not stale_blocked,
         "blocked_reason": "The report exceeds the configured age limit and stale_policy is set to block." if stale_blocked else None,
+        "checked_at": checked_at,
     }
-
 
 def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
     email = config["email"]
@@ -145,25 +162,44 @@ def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
         "stale_policy": str(location.get("stale_policy", "warn")),
         "coordinate_precision": int(location.get("coordinate_precision", 6)),
         "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
+        "map_zoom": int(dashboard.get("map_zoom", 15)),
         "sender": str(email.get("sender", "")),
         "recipients": list(email.get("recipients", [])),
-        "subject": str(email.get("subject", "FineTrack Location — {device_name}")),
+        "subject": str(email.get("subject", "PingRelay Location — {device_name}")),
     }
-
 
 def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("Settings payload must be a JSON object")
-    allowed_fields = {"max_age_minutes", "stale_policy", "coordinate_precision", "refresh_seconds", "recipients", "subject"}
+    allowed_fields = {
+        "device_name", "timezone", "max_age_minutes", "stale_policy",
+        "coordinate_precision", "refresh_seconds", "map_zoom", "recipients", "subject",
+    }
     unknown_fields = set(payload) - allowed_fields
     if unknown_fields:
         raise ValueError("Unsupported settings field: " + ", ".join(sorted(str(item) for item in unknown_fields)))
     updated = copy.deepcopy(config)
 
+    if "device_name" in payload:
+        value = payload["device_name"]
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\\r\\n"):
+            raise ValueError("Tracker display name must be 1–80 characters on one line")
+        updated["device"]["name"] = value.strip()
+
+    if "timezone" in payload:
+        value = payload["timezone"]
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 64:
+            raise ValueError("Enter a valid IANA time-zone name, such as Asia/Ho_Chi_Minh")
+        try:
+            ZoneInfo(value.strip())
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("Unknown time zone. Use an IANA name such as Asia/Ho_Chi_Minh or UTC.") from exc
+        updated["timezone"] = value.strip()
+
     if "max_age_minutes" in payload:
         value = payload["max_age_minutes"]
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10080:
-            raise ValueError("Maximum location age must be an integer from 1 to 10080 minutes")
+            raise ValueError("Maximum report age must be an integer from 1 to 10080 minutes")
         updated["location"]["max_age_minutes"] = value
 
     if "stale_policy" in payload:
@@ -184,41 +220,48 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
             raise ValueError("Dashboard refresh interval must be 10–600 seconds")
         updated.setdefault("dashboard", {})["refresh_seconds"] = value
 
+    if "map_zoom" in payload:
+        value = payload["map_zoom"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 3 <= value <= 19:
+            raise ValueError("Default map zoom must be an integer from 3 to 19")
+        updated.setdefault("dashboard", {})["map_zoom"] = value
+
     if "recipients" in payload:
         value = payload["recipients"]
         if not isinstance(value, list) or not 1 <= len(value) <= 10:
             raise ValueError("Provide between 1 and 10 recipient email addresses")
         cleaned: list[str] = []
+        seen: set[str] = set()
         for item in value:
             if not isinstance(item, str):
                 raise ValueError("Every recipient must be an email address")
             address = item.strip()
             _, parsed = parseaddr(address)
-            if parsed != address or "@" not in address or any(ch in address for ch in "\r\n"):
+            if parsed != address or "@" not in address or any(ch in address for ch in "\\r\\n"):
                 raise ValueError(f"Invalid recipient email address: {address[:80]}")
             if address.lower().endswith("@example.com") or address.lower().startswith("your-"):
                 raise ValueError("Example placeholder addresses cannot be saved")
-            if address not in cleaned:
+            if address.casefold() not in seen:
                 cleaned.append(address)
+                seen.add(address.casefold())
         if not cleaned:
             raise ValueError("At least one recipient is required")
         updated["email"]["recipients"] = cleaned
 
     if "subject" in payload:
         value = payload["subject"]
-        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\r\n"):
+        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\\r\\n"):
             raise ValueError("Email subject must be 1–180 characters on one line")
-        placeholders = re.findall(r"\{([^{}]+)\}", value)
+        placeholders = re.findall(r"\\{([^{}]+)\\}", value)
         if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
         try:
-            value.format(device_name="FineTrack", test_prefix="")
+            value.format(device_name="PingRelay", test_prefix="")
         except (KeyError, ValueError) as exc:
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only") from exc
         updated["email"]["subject"] = value.strip()
 
     return updated
-
 
 def _settings_storage_path(root: Path, config: dict[str, Any]) -> Path:
     raw = str(config.get("dashboard", {}).get("settings_file", "data/dashboard_settings.json"))
@@ -276,7 +319,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "FineTrackDashboard/0.2"
+        server_version = "PingRelay/0.3"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -348,7 +391,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         def do_GET(self) -> None:
             request_path = urlsplit(self.path).path
             if request_path == "/health":
-                self._reply(200, {"ok": True, "service": "finetrack-mailer"})
+                self._reply(200, {"ok": True, "service": "ping-relay"})
                 return
             if request_path == "/":
                 self._serve_file(static_root / "index.html", "text/html; charset=utf-8")
@@ -366,7 +409,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.2.0",
+                        "version": "0.3.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -374,6 +417,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         "location": status,
                         "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
                         "server_time": datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
+                        "checked_at": status.get("checked_at"),
+                        "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
                     }
                 self._reply(200, payload)
                 return
@@ -381,43 +426,71 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {"ok": True, "events": _read_activity(activity_path)})
                 return
             if request_path == "/api/settings":
-                with shared["lock"]:
-                    self._reply(200, {"ok": True, "settings": _public_settings(shared["config"])})
-                return
-            self._reply(404, {"ok": False, "error": "not_found"})
-
-        def do_POST(self) -> None:
-            request_path = urlsplit(self.path).path
-            if request_path not in {"/api/send", "/api/settings", legacy_send_path}:
-                self._reply(404, {"ok": False, "error": "not_found"})
-                return
-            if not self._require_auth():
-                return
-
-            try:
-                payload = self._read_json()
-            except ValueError as exc:
-                self._reply(400, {"ok": False, "error": str(exc)})
-                return
-
-            if request_path == "/api/settings":
                 try:
                     with shared["lock"]:
                         updated = _validate_settings_update(shared["config"], payload)
                         saved_payload = {
+                            "device_name": updated["device"].get("name", "UGREEN FineTrack Duo 2"),
+                            "timezone": updated.get("timezone", "Asia/Ho_Chi_Minh"),
                             "max_age_minutes": updated["location"].get("max_age_minutes", 360),
                             "stale_policy": updated["location"].get("stale_policy", "warn"),
                             "coordinate_precision": updated["location"].get("coordinate_precision", 6),
                             "refresh_seconds": updated.get("dashboard", {}).get("refresh_seconds", 30),
+                            "map_zoom": updated.get("dashboard", {}).get("map_zoom", 15),
                             "recipients": updated["email"].get("recipients", []),
-                            "subject": updated["email"].get("subject", "FineTrack Location — {device_name}"),
+                            "subject": updated["email"].get("subject", "PingRelay Location — {device_name}"),
                         }
                         _save_dashboard_settings(settings_path, saved_payload)
                         shared["config"] = updated
-                    logger.info("Dashboard settings updated")
+                    logger.info("PingRelay dashboard settings updated")
                     self._reply(200, {"ok": True, "settings": _public_settings(updated)})
                 except (ValueError, OSError) as exc:
                     self._reply(400, {"ok": False, "error": str(exc)[:200]})
+                return
+
+            if request_path == "/api/refresh":
+                with shared["lock"]:
+                    current_config = shared["config"]
+                status = _format_report(current_config, root, force_refresh=True)
+                checked_at = status.get("checked_at") or datetime.now(
+                    ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                ).isoformat()
+                report = status.get("report")
+                if report:
+                    kind = "success" if status.get("state") == "available" else "warning"
+                    title = "Location report checked"
+                    detail = f"Latest available report re-read; report timestamp: {report['last_reported_at']}"
+                elif status.get("state") == "waiting":
+                    kind, title = "warning", "Waiting for first location report"
+                    detail = status.get("message", "No location report is available yet.")
+                else:
+                    kind, title = "error", "Location source unavailable"
+                    detail = status.get("message", "The configured location source could not be read.")
+                try:
+                    _append_activity(activity_path, {
+                        "timestamp": checked_at,
+                        "kind": kind,
+                        "title": title,
+                        "detail": detail[:180],
+                    })
+                except OSError:
+                    logger.exception("Could not record manual location refresh")
+                logger.info("PingRelay location provider manually refreshed (state=%s)", status.get("state"))
+                self._reply(200, {
+                    "ok": True,
+                    "service": "online",
+                    "version": "0.3.0",
+                    "device_name": current_config["device"]["name"],
+                    "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
+                    "recipient_count": len(current_config["email"].get("recipients", [])),
+                    "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
+                    "location": status,
+                    "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
+                    "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
+                    "server_time": checked_at,
+                    "checked_at": checked_at,
+                    "refresh_mode": "provider_refresh",
+                })
                 return
 
             if not isinstance(payload, dict) or payload.get("action", "send") != "send":
@@ -474,8 +547,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
 
     server = ThreadingHTTPServer((bind, port), Handler)
     server.daemon_threads = True
-    logger.info("FineTrack private dashboard listening on %s:%d", bind, port)
-    print(f"FineTrack private dashboard listening on http://{bind}:{port}/")
+    logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
+    print(f"PingRelay private dashboard listening on http://{bind}:{port}/")
     print("API requires Authorization: Bearer <token>; /health remains public on the Tailscale interface.")
     try:
         server.serve_forever(poll_interval=0.5)
