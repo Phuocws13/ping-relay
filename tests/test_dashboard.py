@@ -119,6 +119,17 @@ class DashboardTests(unittest.TestCase):
             self.assertIsNone(result["report"])
             self.assertFalse(result["can_send"])
 
+    def test_status_marks_corrupt_location_file_unavailable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            (root / "data" / "current_location.json").write_text("{bad json", encoding="utf-8")
+            result = _format_report(sample_config(), root)
+            self.assertEqual(result["state"], "unavailable")
+            self.assertIsNone(result["report"])
+            self.assertFalse(result["can_send"])
+            self.assertIn("invalid JSON", result["message"])
+
     def test_status_formats_real_report_and_google_maps_link(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
