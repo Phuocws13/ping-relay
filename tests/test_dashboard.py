@@ -327,6 +327,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_mobile_details_drawer_has_accessible_controls(self):
         self.assertIn('id="mobilePanelButton"', self.html)
+        self.assertIn('aria-controls="detailsPanel"', self.html)
+        self.assertIn('id="detailsPanel"', self.html)
         self.assertIn('id="sidebarBackdrop"', self.html)
         self.assertIn("function setMobilePanelOpen", self.javascript)
         self.assertIn(".mobile-panel-open .sidebar", self.css)
