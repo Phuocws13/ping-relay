@@ -636,7 +636,8 @@ def _diagnostics_snapshot(
         "history": {
             "state": history_state,
             "enabled": history_enabled,
-            "worker_running": bool(history_worker_running),
+            "worker_running": bool(history_enabled and history_worker_running),
+            "thread_alive": bool(history_worker_running),
             "retention_days": int(dashboard.get("history_retention_days", 7)),
             "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
         },
