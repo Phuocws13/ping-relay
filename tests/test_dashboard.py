@@ -573,6 +573,22 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
 
 
+    def test_dashboard_http_read_and_write_routes_keep_separate_methods(self):
+        get_start = self.server.index("def do_GET(self)")
+        post_start = self.server.index("def do_POST(self)")
+        get_handler = self.server[get_start:post_start]
+        post_handler = self.server[post_start:]
+        self.assertIn('if request_path == "/api/settings":', get_handler)
+        self.assertIn('_public_settings(shared["config"], requested_tracker)', get_handler)
+        self.assertNotIn("payload.get(", get_handler)
+        self.assertIn('if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}', post_handler)
+        self.assertIn("if not self._require_auth():", post_handler)
+        self.assertIn("payload = self._read_json()", post_handler)
+        self.assertIn("if not isinstance(payload, dict):", post_handler)
+        self.assertIn('if request_path == "/api/location-history/clear":', post_handler)
+        self.assertIn('if request_path == "/api/refresh":', post_handler)
+        self.assertIn('if request_path == "/api/settings":', post_handler)
+
     def test_multi_tracker_switcher_and_markers_are_wired_to_tracker_scoped_apis(self):
         self.assertIn('id="trackerSwitcher"', self.html)
         self.assertIn('id="trackerSelector"', self.html)
