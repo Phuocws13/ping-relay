@@ -310,6 +310,9 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     cooldown = max(0, int(settings.get("cooldown_seconds", 30)))
     settings_path = _settings_storage_path(root, config)
     config = _load_dashboard_settings(config, settings_path, logger)
+    # Migrate only the former built-in default; preserve any user-customized subject.
+    if config["email"].get("subject") == "FineTrack Location — {device_name}":
+        config["email"]["subject"] = "PingRelay Location — {device_name}"
     shared: dict[str, Any] = {
         "config": config,
         "last_request": 0.0,
