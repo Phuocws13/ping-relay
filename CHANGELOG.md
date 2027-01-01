@@ -2,6 +2,16 @@
 
 All notable project changes are recorded here.
 
+## [0.3.0] - 2027-01-01
+
+- Rebranded the active application UI, CLI output, email templates, logging, and service metadata as PingRelay.
+- Kept the historical `finetrack` launcher and `finetrack_mailer` Python package for compatibility; added the `ping-relay` launcher and canonical `ping-relay.service`.
+- Added a provider refresh contract and authenticated manual `POST /api/refresh` endpoint.
+- Added device display name, IANA time zone, and default map zoom to dashboard settings.
+- Improved manual refresh feedback, automatic polling, checked-at display, location state messaging, and stale map marker styling.
+- Refined responsive map and settings layouts.
+- Added tests for device, time-zone, and map preference validation.
+
 ## [0.2.0] - 2027-01-01
 
 - Reworked the application around a private, map-first web dashboard.
