@@ -502,6 +502,31 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('"authenticated": bool(username)', self.server)
         self.assertNotIn('"authenticated": bool(username), "username": username', self.server)
 
+    def test_map_workspace_has_google_maps_inspired_navigation_and_coordinate_search(self):
+        self.assertIn('class="map-rail"', self.html)
+        self.assertIn('id="mapSearchForm"', self.html)
+        self.assertIn('id="mapSearchInput"', self.html)
+        self.assertIn('id="mapSubtitle"', self.html)
+        self.assertIn('data-map-section="locationHistorySection"', self.html)
+        self.assertIn('data-map-action="diagnostics"', self.html)
+        self.assertIn('data-map-action="settings"', self.html)
+        self.assertIn('data-map-action="lock"', self.html)
+        self.assertIn("function searchMapCoordinates", self.javascript)
+        parser_line = next(line for line in self.javascript.splitlines() if "const match = String(value ||" in line)
+        self.assertEqual(parser_line.count(chr(92)), 12)
+        self.assertIn("latitude < -90", self.javascript)
+        self.assertIn("longitude > 180", self.javascript)
+        self.assertIn("function focusDetailsSection", self.javascript)
+
+    def test_map_workspace_uses_a_slide_in_details_drawer(self):
+        self.assertIn("function setDrawerOpen", self.javascript)
+        self.assertIn("setDrawerOpen(false, false);", self.javascript)
+        self.assertIn('triggerMapAction("settings")', self.javascript)
+        self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
+        self.assertIn(".app-shell.drawer-open .sidebar", self.css)
+        self.assertIn(".map-categories", self.css)
+        self.assertIn(".rail-button", self.css)
+
 
 if __name__ == "__main__":
     unittest.main()

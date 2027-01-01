@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.4.0] - 2027-01-01
+
+- Reworked the dashboard into a full-viewport, Google Maps-inspired workspace with a compact left navigation rail and an animated, dimmed-background details drawer.
+- Added a floating coordinate search bar and quick-access category chips for Tracker, History, Activity, Diagnostics, and Settings.
+- Kept map navigation local to the browser: coordinate search validates latitude/longitude bounds and centers the Leaflet map without calling a geocoding service.
+- Preserved authenticated map loading, OpenStreetMap attribution, tracker refresh/recenter, location history playback and export, email confirmation, Diagnostics, Settings, and lock controls.
+- Updated the responsive layout for narrow screens and added JavaScript syntax checking to CI.
+
+
 ## [1.3.0] - 2027-01-01
 
 - Added a scheduled backup worker that creates a verified snapshot when the latest verified archive is older than the configured interval; defaults are 24 hours and 7 retained archives.
