@@ -4,11 +4,12 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.0.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.2.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
 - Responsive map-first dashboard with a persistent desktop details sidebar and a full-screen mobile map with an on-demand details drawer.
+- Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap tiles, marker, zoom controls, and a recenter control.
@@ -111,7 +112,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.2.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.2.1) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -194,6 +195,7 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 
 ## Versions
 
+- **1.2.1** — Fixed a diagnostics `NameError` by importing the shared project-path resolver used for provider and log-file checks.
 - **1.2.0** — Fixed the stale overflow-menu callback left in Settings loading and added an authenticated diagnostics view for process uptime, provider/bridge state, SMTP configuration and last delivery, local storage, network bind scope, and history-worker status. SMTP and Tailscale connectivity are explicitly distinguished from local configuration checks.
 - **1.1.0** — Simplified the dashboard by removing repeated controls, collapsing Recent Activity by default, adding timezone-correct history date presets, one-tap Google Maps link copying, and keyboard shortcuts (R refresh, L locate, D details, Escape close). Reduced the desktop sidebar width and tightened report summary cards.
 - **1.0.0** — Renamed the active Python package to `ping_relay`, removed the obsolete `finetrack` launcher, and rebuilt the mobile layout around a full-screen map with a touch-friendly details drawer. Desktop keeps its persistent collapsible details sidebar. Updated tracker defaults for Apple Find My accessory 45297 / CM816.
