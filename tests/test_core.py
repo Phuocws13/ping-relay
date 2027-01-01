@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from finetrack_mailer.email_service import build_message, google_maps_url
+from finetrack_mailer.email_service import build_message, google_maps_url, send_location_email
 from finetrack_mailer.location import StaleLocationError, validate_freshness
 from finetrack_mailer.models import LocationError, LocationReport
 from finetrack_mailer.providers.json_file import JsonFileProvider, write_location_file
@@ -129,6 +129,15 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(record_location_report(path, {**report, "is_test": False}), 1)
             clear_location_history(path)
             self.assertFalse(path.exists())
+
+
+    def test_simulated_report_cannot_be_sent_as_real_location(self):
+        report = LocationReport(
+            "Tracker", 0.0, 0.0, datetime.now(timezone.utc),
+            "SIMULATED TEST DATA", is_test=True,
+        )
+        with self.assertRaises(LocationError):
+            send_location_email(report, config_for_tests(), BASE, __import__("logging").getLogger("test"))
 
 
 if __name__ == "__main__":

@@ -13,3 +13,4 @@ data/*.tmp
 data/dashboard_settings.json
 
 data/simulated_location.json
+data/location_history.jsonl
