@@ -11,6 +11,7 @@
   let map = null;
   let marker = null;
   let lastMapReportAt = null;
+  let lastMarkerState = null;
   let refreshTimer = null;
   let refreshInProgress = false;
   let toastTimer = null;
@@ -124,7 +125,7 @@
         ? (location.state === "stale" ? "Send with a stale-location warning" : `Send to ${data.recipient_count} recipient(s)`)
         : (location.blocked_reason || "Sending is blocked by settings");
       $("mapSubtitle").textContent = report.last_reported_display;
-      updateMapMarker(report);
+      updateMapMarker(report, location.state);
     } else {
       $("locationHeadline").textContent = location.state === "unavailable"
         ? "Location source unavailable"
@@ -155,31 +156,34 @@
       $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
       if (marker && map) { map.removeLayer(marker); marker = null; }
       lastMapReportAt = null;
+      lastMarkerState = null;
     }
   }
 
-  function updateMapMarker(report) {
+  function updateMapMarker(report, state = "available") {
     if (!map) return;
     const latLng = [report.latitude, report.longitude];
+    const icon = L.divIcon({
+      className: "custom-tracker-marker",
+      html: '<div class="tracker-pin ' + (state === "stale" ? "stale" : "") + '"><span class="pin-pulse"></span></div>',
+      iconSize: [40, 48],
+      iconAnchor: [20, 44]
+    });
     if (!marker) {
-      const icon = L.divIcon({
-        className: "custom-tracker-marker",
-        html: '<div class="tracker-pin"><span class="pin-pulse"></span></div>',
-        iconSize: [40, 48],
-        iconAnchor: [20, 44]
-      });
-      marker = L.marker(latLng, { icon, keyboard: true, title: "FineTrack last reported location" }).addTo(map);
+      marker = L.marker(latLng, { icon, keyboard: true, title: "PingRelay last reported location" }).addTo(map);
       marker.bindPopup(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
       map.setView(latLng, defaultMapZoom, { animate: false });
       lastMapReportAt = report.last_reported_at;
     } else {
       marker.setLatLng(latLng);
       marker.setPopupContent(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
+      if (lastMarkerState !== state) marker.setIcon(icon);
       if (lastMapReportAt !== report.last_reported_at) {
         map.flyTo(latLng, Math.max(map.getZoom(), defaultMapZoom), { animate: true, duration: 0.8 });
         lastMapReportAt = report.last_reported_at;
       }
     }
+    lastMarkerState = state;
   }
 
   function renderHistory(events) {
