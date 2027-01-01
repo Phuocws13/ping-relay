@@ -403,10 +403,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transition: grid-template-columns var(--pr-motion-slow) var(--pr-ease-emphasis);
 }
 
-@keyframes pr-menu-enter {
-  from { opacity: 0; transform: translateY(-7px) scale(.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
 @keyframes pr-overlay-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pr-dialog-enter {
   from { opacity: 0; transform: translateY(14px) scale(.985); }
@@ -449,7 +445,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .history-filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .history-apply { grid-column: 1 / -1; }
   .history-point { min-height: 50px; }
-  .action-menu { right: -4px; }
 }
 
 
