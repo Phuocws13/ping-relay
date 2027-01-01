@@ -181,9 +181,9 @@ class CoreTests(unittest.TestCase):
         root = ET.fromstring(gpx_text)
         namespace = {"gpx": "http://www.topografix.com/GPX/1/1"}
         self.assertEqual(root.findtext("gpx:metadata/gpx:name", namespaces=namespace), "Tracker <North> & One")
-        self.assertEqual(points[0].findtext("gpx:name", namespaces=namespace), "Tracker <North> & One")
         points = root.findall(".//gpx:wpt", namespace)
         self.assertEqual(len(points), 2)
+        self.assertEqual(points[0].findtext("gpx:name", namespaces=namespace), "Tracker <North> & One")
         self.assertEqual(points[0].attrib["lat"], "10.12345678")
         self.assertEqual(points[0].attrib["lon"], "-106.98765432")
         self.assertEqual(points[0].findtext("gpx:time", namespaces=namespace), "2027-01-01T03:00:00Z")
