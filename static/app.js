@@ -670,6 +670,160 @@
     }, normalized * 1000);
   }
 
+
+  function formatDuration(seconds) {
+    const value = Math.max(0, Number(seconds) || 0);
+    const days = Math.floor(value / 86400);
+    const hours = Math.floor((value % 86400) / 3600);
+    const minutes = Math.floor((value % 3600) / 60);
+    if (days) return days + "d " + hours + "h";
+    if (hours) return hours + "h " + minutes + "m";
+    return minutes + "m";
+  }
+
+  function formatBytes(value) {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return "Unavailable";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let size = Math.max(0, Number(value));
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+    return size.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+  }
+
+  function formatDiagnosticTime(value) {
+    if (!value) return "Not recorded";
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "Not recorded" : parsed.toLocaleString();
+  }
+
+  function diagnosticTone(state) {
+    if (["online", "available", "sent", "healthy", "writable", "collecting", "configured", "readable", "tailscale_configured"].includes(state)) return "good";
+    if (["unavailable", "failed", "not_writable", "low_space", "invalid"].includes(state)) return "bad";
+    if (["stale", "test", "waiting", "not_checked", "not_implemented", "needs_setup", "missing", "not_sent", "worker_stopped", "loopback", "warning"].includes(state)) return "warn";
+    return "neutral";
+  }
+
+  function diagnosticLabel(state) {
+    const labels = {
+      online: "Online", available: "Available", stale: "Stale report", test: "Test data",
+      waiting: "Waiting", unavailable: "Unavailable", not_checked: "Not checked",
+      not_implemented: "Not implemented", unsupported: "Unsupported",
+      sent: "Last delivery sent", sending: "Sending", not_sent: "Not sent",
+      failed: "Failed", healthy: "Healthy", warning: "Review needed",
+      low_space: "Low disk space", writable: "Writable", readable: "Readable",
+      not_writable: "Not writable", missing: "Missing", invalid: "Invalid",
+      configured: "Configured", needs_setup: "Needs setup", collecting: "Collecting",
+      disabled: "Disabled", worker_stopped: "Worker stopped", loopback: "Loopback only",
+      tailscale_configured: "Tailscale IP configured", private_interface: "Specific interface"
+    };
+    return labels[state] || String(state || "Unknown").replaceAll("_", " ");
+  }
+
+  function diagnosticCard(title, state, detail, rows = []) {
+    const items = rows.map((row) =>
+      '<div class="diagnostic-detail"><span>' + escapeHtml(row[0]) + '</span><strong>' + escapeHtml(row[1] || "—") + '</strong></div>'
+    ).join("");
+    return '<article class="diagnostic-card"><div class="diagnostic-card-heading"><h3>' + escapeHtml(title) + '</h3>'
+      + '<span class="diagnostic-state ' + diagnosticTone(state) + '">' + escapeHtml(diagnosticLabel(state)) + '</span></div>'
+      + '<p>' + escapeHtml(detail || "") + '</p><div class="diagnostic-details">' + items + '</div></article>';
+  }
+
+  function renderDiagnostics(data) {
+    const service = data.service || {};
+    const provider = data.provider || {};
+    const email = data.email || {};
+    const storage = data.storage || {};
+    const network = data.network || {};
+    const history = data.history || {};
+    const lastAttempt = email.last_attempt || {};
+    let providerState = provider.state || "not_checked";
+    if (provider.adapter_state === "not_implemented") providerState = "not_implemented";
+
+    const providerRows = [
+      ["Adapter", provider.adapter_state === "not_implemented" ? "Not connected" : provider.adapter_state === "implemented" ? "Installed" : "Unsupported"],
+      ["Bridge file", provider.file_name ? provider.file_name + " · " + diagnosticLabel(provider.file_state) : "Not applicable"],
+      ["Last check", formatDiagnosticTime(provider.checked_at)],
+      ["Last report", provider.last_reported_at ? formatDiagnosticTime(provider.last_reported_at) : "No report recorded"],
+      ["Report age", provider.report_age_text || "—"]
+    ];
+    const emailRows = [
+      ["SMTP server", (email.host || "Unknown") + (email.port ? ":" + email.port : "")],
+      ["Transport", (email.security || "Unknown").toUpperCase()],
+      ["Credentials", email.credentials_configured ? "Present in protected environment" : "Missing"],
+      ["Last attempt", lastAttempt.timestamp ? formatDiagnosticTime(lastAttempt.timestamp) : "No attempt this session"],
+      ["Last result", lastAttempt.detail || "No email delivery attempted since service start"]
+    ];
+    const storageRows = [
+      ["Data directory", diagnosticLabel(storage.data_directory)],
+      ["Logs directory", diagnosticLabel(storage.logs_directory)],
+      ["Free space", formatBytes(storage.free_bytes)],
+      ["Total space", formatBytes(storage.total_bytes)]
+    ];
+    const networkRows = [
+      ["Bind address", (network.bind_address || "Unknown") + ":" + (network.port || "—")],
+      ["Scope", network.scope || "Unknown"],
+      ["Tailnet-only rule", network.tailscale_only_enforced ? "Enforced" : "Not enforced"],
+      ["Tailscale daemon", "Not queried"]
+    ];
+    const historyRows = [
+      ["Retention", (history.retention_days || 7) + " days"],
+      ["Collection interval", (history.refresh_seconds || 30) + " seconds"],
+      ["Collection worker", !history.enabled ? "Idle (history off)" : history.worker_running ? "Active" : "Worker stopped"]
+    ];
+
+    $("diagnosticsGrid").innerHTML = [
+      diagnosticCard("PingRelay service", service.state || "unknown", "The authenticated dashboard API is responding.", [
+        ["Version", service.version || "Unknown"],
+        ["Uptime", formatDuration(service.uptime_seconds)],
+        ["Started", formatDiagnosticTime(service.started_at)]
+      ]),
+      diagnosticCard("Location provider", providerState, provider.message || "No provider status has been recorded.", providerRows),
+      diagnosticCard("Email delivery", email.state || "needs_setup",
+        email.credentials_configured
+          ? "SMTP credentials are configured. Connectivity is assessed only when an email is sent."
+          : "SMTP credentials are missing from the protected environment file.", emailRows),
+      diagnosticCard("Storage", storage.state || "warning", "Local filesystem checks for PingRelay data and logs.", storageRows),
+      diagnosticCard("Private network", network.state || "warning", network.detail || "Network daemon status is not checked.", networkRows),
+      diagnosticCard("Location history", history.state || "disabled",
+        history.enabled
+          ? "Background history collection is enabled."
+          : "Background history collection is disabled; existing saved reports remain subject to retention.", historyRows)
+    ].join("");
+    $("diagnosticsUpdated").textContent = "Checked " + formatDiagnosticTime(data.checked_at);
+  }
+
+  async function loadDiagnostics() {
+    const button = $("refreshDiagnosticsButton");
+    const status = $("diagnosticsStatus");
+    button.disabled = true;
+    button.classList.add("is-loading");
+    status.textContent = "Reading local service checks…";
+    try {
+      const result = await api("/api/diagnostics");
+      renderDiagnostics(result.diagnostics);
+      status.textContent = "Diagnostics refreshed.";
+    } catch (error) {
+      if (error.message !== "Unauthorized") {
+        status.textContent = error.message;
+        showToast("Could not load diagnostics.", "error");
+      }
+    } finally {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    }
+  }
+
+  function openDiagnostics() {
+    $("diagnosticsOverlay").classList.remove("hidden");
+    $("closeDiagnostics").focus();
+    loadDiagnostics();
+  }
+
+  function closeDiagnostics() {
+    $("diagnosticsOverlay").classList.add("hidden");
+    $("diagnosticsButton").focus();
+  }
+
   async function loadSettings() {
     const result = await api("/api/settings");
     const s = result.settings;
@@ -688,7 +842,7 @@
     $("themeInput").value = themePreference;
     $("settingsError").textContent = "";
     $("settingsOverlay").classList.remove("hidden");
-    closeMoreMenu();
+    $("closeSettings").focus();
   }
 
   async function activateDashboard() {
@@ -889,6 +1043,14 @@
     }
   });
 
+  $("diagnosticsButton").addEventListener("click", openDiagnostics);
+  $("refreshDiagnosticsButton").addEventListener("click", loadDiagnostics);
+  $("closeDiagnostics").addEventListener("click", closeDiagnostics);
+  $("diagnosticsDone").addEventListener("click", closeDiagnostics);
+  $("diagnosticsOverlay").addEventListener("click", (event) => {
+    if (event.target === $("diagnosticsOverlay")) closeDiagnostics();
+  });
+
   $("settingsButton").addEventListener("click", async () => {
     try { await loadSettings(); }
     catch (error) { showToast(error.message, "error"); }
@@ -1058,6 +1220,10 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      if (!$("diagnosticsOverlay").classList.contains("hidden")) {
+        closeDiagnostics();
+        return;
+      }
       if (!$("settingsOverlay").classList.contains("hidden")) {
         $("settingsOverlay").classList.add("hidden");
         $("settingsButton").focus();

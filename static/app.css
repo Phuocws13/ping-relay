@@ -744,3 +744,64 @@ html, body { background: #eef2f7; }
 @media (prefers-reduced-motion: reduce) {
   .activity-summary::after, .history-preset { transition: none; }
 }
+
+
+/* PingRelay 1.2 — compact health and diagnostics view. */
+.footer-actions { gap: 8px; }
+.footer-button { gap: 7px; }
+.footer-button svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.diagnostics-card {
+  width: min(760px,100%); max-height: min(90dvh,900px);
+  display: flex; flex-direction: column; padding: 0; overflow: hidden;
+}
+.diagnostics-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 21px 24px 14px; border-bottom: 1px solid var(--line);
+}
+.diagnostics-heading h2 { margin: 5px 0 3px; font-size: 20px; }
+.diagnostics-heading p { margin: 0; color: var(--muted); font-size: 10px; }
+.diagnostics-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 24px; border-bottom: 1px solid var(--line);
+}
+.diagnostics-toolbar span { color: var(--muted); font-size: 10px; }
+.diagnostics-toolbar button { min-height: 35px; padding: 7px 11px; }
+.diagnostics-body { overflow: auto; padding: 16px 24px 8px; }
+.diagnostics-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; }
+.diagnostic-card {
+  min-width: 0; padding: 13px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--panel);
+}
+.diagnostic-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.diagnostic-card-heading h3 { margin: 0; font-size: 12px; font-weight: 800; }
+.diagnostic-card>p { min-height: 29px; margin: 7px 0 10px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.diagnostic-state {
+  flex: 0 0 auto; padding: 4px 7px; border-radius: 999px;
+  background: var(--soft); color: var(--muted); font-size: 8px; font-weight: 800;
+}
+.diagnostic-state.good { background: #e8f7ee; color: #16713b; }
+.diagnostic-state.warn { background: #fff5df; color: #94600d; }
+.diagnostic-state.bad { background: #ffeded; color: #b42323; }
+.diagnostic-details { display: grid; gap: 6px; }
+.diagnostic-detail { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.diagnostic-detail span { color: var(--muted); font-size: 9px; }
+.diagnostic-detail strong { max-width: 65%; color: var(--ink); font-size: 9px; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.diagnostics-loading { grid-column: 1/-1; padding: 24px; color: var(--muted); text-align: center; font-size: 11px; }
+.diagnostics-note { margin: 14px 0 7px; color: var(--muted); font-size: 9px; line-height: 1.55; }
+.diagnostics-actions { margin: 0; padding: 12px 24px 18px; border-top: 1px solid var(--line); }
+:root[data-theme="dark"] .diagnostic-card { background: #17263a; }
+:root[data-theme="dark"] .diagnostic-state.good { background: #143b2a; color: #93ddb0; }
+:root[data-theme="dark"] .diagnostic-state.warn { background: #493817; color: #f4cf83; }
+:root[data-theme="dark"] .diagnostic-state.bad { background: #4a2027; color: #ffb1b1; }
+@media (max-width: 700px) {
+  .footer-actions { gap: 6px; }
+  .footer-button { flex: 1 1 0; justify-content: center; min-height: 40px; padding: 0 7px; font-size: 10px; }
+  .diagnostics-card { width: min(620px,100%); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 18px); }
+  .diagnostics-heading { padding: 15px 17px 11px; }
+  .diagnostics-toolbar { padding: 10px 17px; }
+  .diagnostics-body { padding: 12px 17px 6px; }
+  .diagnostics-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .diagnostic-card { padding: 12px; }
+  .diagnostic-card>p { min-height: 0; }
+  .diagnostics-actions { padding: 10px 17px calc(13px + env(safe-area-inset-bottom)); }
+}

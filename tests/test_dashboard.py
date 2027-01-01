@@ -281,6 +281,64 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _validate_settings_update(sample_config(), {"smtp_password": "not-allowed"})
 
+    def test_diagnostics_snapshot_reports_runtime_and_safe_service_state(self):
+        from unittest.mock import patch
+        import time
+        from ping_relay.dashboard import _diagnostics_snapshot
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            (root / "logs").mkdir()
+            (root / "data" / "current_location.json").write_text("{}", encoding="utf-8")
+            with patch.dict("os.environ", {"SMTP_PASSWORD": "", "SMTP_USERNAME": ""}, clear=False):
+                result = _diagnostics_snapshot(
+                    sample_config(), root,
+                    service_started_at="2027-01-01T10:00:00+07:00",
+                    service_started_monotonic=time.monotonic() - 120,
+                    last_provider_check={
+                        "checked_at": "2027-01-01T10:01:00+07:00",
+                        "state": "waiting",
+                        "message": "No report yet",
+                        "last_reported_at": "",
+                        "report_age_text": "",
+                    },
+                    last_email_attempt={"timestamp": "", "state": "sent", "detail": "Delivered."},
+                    history_worker_running=False,
+                )
+            self.assertEqual(result["service"]["state"], "online")
+            self.assertGreaterEqual(result["service"]["uptime_seconds"], 120)
+            self.assertEqual(result["provider"]["label"], "JSON file bridge")
+            self.assertEqual(result["provider"]["file_state"], "readable")
+            self.assertEqual(result["provider"]["state"], "waiting")
+            self.assertEqual(result["email"]["state"], "needs_setup")
+            self.assertEqual(result["storage"]["data_directory"], "writable")
+            self.assertEqual(result["network"]["state"], "loopback")
+            self.assertEqual(result["history"]["state"], "disabled")
+            serialized = json.dumps(result)
+            self.assertNotIn("latitude", serialized)
+            self.assertNotIn("longitude", serialized)
+            self.assertNotIn("password", serialized.lower())
+
+    def test_diagnostics_marks_find_my_provider_as_not_implemented(self):
+        import time
+        from ping_relay.dashboard import _diagnostics_snapshot
+
+        config = sample_config()
+        config["location"]["provider"] = "findmy"
+        with tempfile.TemporaryDirectory() as temp:
+            result = _diagnostics_snapshot(
+                config, Path(temp),
+                service_started_at="2027-01-01T10:00:00+07:00",
+                service_started_monotonic=time.monotonic(),
+                last_provider_check=None,
+                last_email_attempt=None,
+                history_worker_running=False,
+            )
+        self.assertEqual(result["provider"]["adapter_state"], "not_implemented")
+        self.assertEqual(result["provider"]["state"], "not_implemented")
+        self.assertIn("45297 / CM816", result["provider"]["message"])
+
     def test_activity_log_does_not_require_coordinate_data(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "data" / "activity.jsonl"
@@ -361,6 +419,20 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('if (key === "r")', self.javascript)
         self.assertIn('key === "l"', self.javascript)
         self.assertIn('key === "d"', self.javascript)
+
+    def test_settings_no_longer_calls_removed_overflow_menu_handler(self):
+        self.assertNotIn("closeMoreMenu", self.javascript)
+        self.assertIn('$("settingsOverlay").classList.remove("hidden")', self.javascript)
+
+    def test_diagnostics_view_uses_authenticated_api_and_is_coordinate_free(self):
+        self.assertIn('id="diagnosticsButton"', self.html)
+        self.assertIn('id="diagnosticsOverlay"', self.html)
+        self.assertIn('id="refreshDiagnosticsButton"', self.html)
+        self.assertIn('api("/api/diagnostics")', self.javascript)
+        self.assertIn('if request_path == "/api/diagnostics":', self.server)
+        self.assertIn('if request_path.startswith("/api/") and not self._require_auth():', self.server)
+        self.assertIn("SMTP connectivity is not probed", self.html)
+        self.assertIn("Tailscale daemon connectivity is not queried", self.html)
 
     def test_public_session_probe_does_not_disclose_dashboard_username(self):
         self.assertIn('"authenticated": bool(username)', self.server)

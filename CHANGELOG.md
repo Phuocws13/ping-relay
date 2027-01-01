@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.2.0] - 2027-01-01
+
+- Fixed the Settings-open error caused by a stale `closeMoreMenu()` call after the overflow menu was removed in v1.1.0; added a regression test.
+- Added an authenticated Diagnostics view for process state/version/uptime, location adapter and JSON bridge file state, latest provider check/report age, SMTP configuration and last delivery result, data/log directory access and disk space, network bind scope, and background history-worker status.
+- Recorded provider checks and email-delivery outcomes in memory for the current service session only.
+- Kept diagnostics coordinate-free and secret-free. SMTP connectivity is not probed automatically, and Tailscale daemon status is explicitly marked as unqueried.
+- Added regression tests for diagnostics output and the Find My adapter's not-implemented state.
+
 ## [1.1.0] - 2027-01-01
 
 - Removed the duplicate overflow menu because Settings, appearance, and lock controls already have dedicated locations.
