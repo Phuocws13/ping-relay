@@ -768,7 +768,7 @@
     const historyRows = [
       ["Retention", (history.retention_days || 7) + " days"],
       ["Collection interval", (history.refresh_seconds || 30) + " seconds"],
-      ["Worker thread", history.worker_running ? "Running" : "Not running"]
+      ["Collection worker", !history.enabled ? "Idle (history off)" : history.worker_running ? "Active" : "Worker stopped"]
     ];
 
     $("diagnosticsGrid").innerHTML = [
