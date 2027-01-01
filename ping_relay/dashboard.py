@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from http.cookies import SimpleCookie
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from . import __version__
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
@@ -449,6 +452,197 @@ def _history_date_window(
     return start_day, end_day, start_time, end_time
 
 
+
+def _directory_access_state(path: Path) -> str:
+    try:
+        if not path.exists():
+            return "missing"
+        if not path.is_dir():
+            return "invalid"
+        return "writable" if os.access(path, os.R_OK | os.W_OK | os.X_OK) else "not_writable"
+    except OSError:
+        return "unavailable"
+
+
+def _record_provider_check(shared: dict[str, Any], status: dict[str, Any]) -> None:
+    report = status.get("report") if isinstance(status.get("report"), dict) else {}
+    item = {
+        "checked_at": str(status.get("checked_at") or ""),
+        "state": str(status.get("state") or "unknown"),
+        "message": str(status.get("message") or "")[:180],
+        "last_reported_at": str(report.get("last_reported_at") or ""),
+        "report_age_text": str(report.get("age_text") or ""),
+    }
+    with shared["lock"]:
+        shared["last_provider_check"] = item
+
+
+def _record_email_attempt(shared: dict[str, Any], timestamp: str, state: str, detail: str) -> None:
+    with shared["lock"]:
+        shared["last_email_attempt"] = {
+            "timestamp": timestamp,
+            "state": state,
+            "detail": detail[:180],
+        }
+
+
+def _diagnostics_snapshot(
+    config: dict[str, Any],
+    root: Path,
+    *,
+    service_started_at: str,
+    service_started_monotonic: float,
+    last_provider_check: dict[str, Any] | None,
+    last_email_attempt: dict[str, Any] | None,
+    history_worker_running: bool,
+) -> dict[str, Any]:
+    """Build authenticated local diagnostics; never include coordinates or secrets."""
+    now = datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh"))))
+    location = config.get("location", {})
+    dashboard = config.get("dashboard", {})
+    provider_name = str(location.get("provider", "unknown"))
+    provider_check = dict(last_provider_check or {})
+    provider_file_state = "not_applicable"
+    provider_file_name = ""
+
+    if provider_name == "json_file":
+        raw_file = str(location.get("file", "data/current_location.json"))
+        provider_file_name = Path(raw_file).name
+        source_path = resolve_project_path(root, raw_file)
+        try:
+            provider_file_state = (
+                "readable" if source_path.is_file() and os.access(source_path, os.R_OK)
+                else "missing" if not source_path.exists()
+                else "not_readable"
+            )
+        except OSError:
+            provider_file_state = "unavailable"
+        provider_label = "JSON file bridge"
+        adapter_state = "implemented"
+    elif provider_name == "findmy":
+        provider_label = "Apple Find My"
+        adapter_state = "not_implemented"
+        provider_check = {
+            "checked_at": provider_check.get("checked_at", ""),
+            "state": "not_implemented",
+            "message": "Find My report retrieval for accessory 45297 / CM816 is not connected yet.",
+            "last_reported_at": "",
+            "report_age_text": "",
+        }
+    else:
+        provider_label = "Unknown provider"
+        adapter_state = "unsupported"
+
+    smtp = config.get("smtp", {})
+    email = config.get("email", {})
+    smtp_host = (os.getenv("SMTP_HOST") or str(smtp.get("host", "smtp.gmail.com"))).strip()
+    try:
+        smtp_port = int(os.getenv("SMTP_PORT", str(smtp.get("port", 587))))
+        if not 1 <= smtp_port <= 65535:
+            smtp_port = None
+    except (TypeError, ValueError):
+        smtp_port = None
+    smtp_security = (os.getenv("SMTP_SECURITY") or str(smtp.get("security", "starttls"))).strip().lower()
+    smtp_username = (os.getenv("SMTP_USERNAME") or str(email.get("sender", ""))).strip()
+    smtp_credentials_configured = bool(smtp_username and os.getenv("SMTP_PASSWORD", "").strip())
+
+    data_directory = _directory_access_state(root / "data")
+    log_file = resolve_project_path(root, str(config.get("logging", {}).get("file", "logs/ping-relay.log")))
+    logs_directory = _directory_access_state(log_file.parent)
+    try:
+        disk = shutil.disk_usage(root)
+        free_bytes, total_bytes = int(disk.free), int(disk.total)
+    except OSError:
+        free_bytes, total_bytes = None, None
+    storage_state = (
+        "low_space" if free_bytes is not None and free_bytes < 128 * 1024 * 1024
+        else "healthy" if data_directory == "writable" and logs_directory == "writable" and free_bytes is not None
+        else "warning"
+    )
+
+    webhook = config.get("webhook", {})
+    bind = str(webhook.get("bind", "127.0.0.1"))
+    port = int(webhook.get("port", 8787))
+    tailscale_only = bool(webhook.get("allow_tailscale_only", True))
+    try:
+        bind_ip = ipaddress.ip_address(bind)
+        if bind_ip.is_loopback:
+            bind_scope = "Loopback interface"
+            network_state = "loopback"
+            network_detail = "Only local clients or a local proxy can reach this bind address."
+        elif bind_ip.version == 4 and bind_ip in ipaddress.ip_network("100.64.0.0/10"):
+            bind_scope = "Tailscale IPv4 address"
+            network_state = "tailscale_configured"
+            network_detail = "The dashboard is bound to a Tailscale-range address. PingRelay does not query tailscaled, so daemon connectivity is not verified here."
+        else:
+            bind_scope = "Specific network interface"
+            network_state = "private_interface"
+            network_detail = "A specific interface is configured. Tailscale daemon status is not checked by PingRelay."
+    except ValueError:
+        bind_scope = "Invalid bind address"
+        network_state = "warning"
+        network_detail = "The configured bind address could not be parsed."
+
+    history_enabled = bool(dashboard.get("history_enabled", False))
+    history_state = (
+        "collecting" if history_enabled and history_worker_running
+        else "worker_stopped" if history_enabled
+        else "disabled"
+    )
+    return {
+        "checked_at": now.isoformat(),
+        "service": {
+            "state": "online",
+            "version": __version__,
+            "started_at": service_started_at,
+            "uptime_seconds": max(0, int(time.monotonic() - service_started_monotonic)),
+        },
+        "provider": {
+            "label": provider_label,
+            "adapter_state": adapter_state,
+            "state": str(provider_check.get("state") or "not_checked"),
+            "message": str(provider_check.get("message") or "No provider check has completed in this session.")[:180],
+            "checked_at": str(provider_check.get("checked_at") or ""),
+            "last_reported_at": str(provider_check.get("last_reported_at") or ""),
+            "report_age_text": str(provider_check.get("report_age_text") or ""),
+            "file_name": provider_file_name,
+            "file_state": provider_file_state,
+        },
+        "email": {
+            "state": "configured" if smtp_credentials_configured and smtp_host and smtp_port else "needs_setup",
+            "host": smtp_host,
+            "port": smtp_port,
+            "security": smtp_security,
+            "credentials_configured": smtp_credentials_configured,
+            "last_attempt": dict(last_email_attempt or {}),
+            "connection_probe": "not_performed",
+        },
+        "storage": {
+            "state": storage_state,
+            "data_directory": data_directory,
+            "logs_directory": logs_directory,
+            "free_bytes": free_bytes,
+            "total_bytes": total_bytes,
+        },
+        "network": {
+            "state": network_state,
+            "bind_address": bind,
+            "port": port,
+            "scope": bind_scope,
+            "tailscale_only_enforced": tailscale_only,
+            "daemon_status": "not_checked",
+            "detail": network_detail,
+        },
+        "history": {
+            "state": history_state,
+            "enabled": history_enabled,
+            "worker_running": bool(history_worker_running),
+            "retention_days": int(dashboard.get("history_retention_days", 7)),
+            "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
+        },
+    }
+
+
 def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) -> None:
     settings = config["webhook"]
     if not settings.get("enabled", False):
@@ -481,6 +675,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         config["email"]["subject"] = "PingRelay Location — {device_name}"
     history_stop = threading.Event()
     history_wakeup = threading.Event()
+    service_started_monotonic = time.monotonic()
+    service_started_at = datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
     shared: dict[str, Any] = {
         "config": config,
         "last_request": 0.0,
@@ -489,13 +685,18 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         "lock": threading.RLock(),
         "history_lock": threading.Lock(),
         "history_wakeup": history_wakeup,
+        "service_started_at": service_started_at,
+        "service_started_monotonic": service_started_monotonic,
+        "last_provider_check": None,
+        "last_email_attempt": None,
+        "history_thread": None,
     }
     activity_path = _activity_path(root, config)
     location_history_path = _location_history_path(root, config)
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/1.1"
+        server_version = f"PingRelay/{__version__}"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -711,15 +912,35 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 return
             if request_path.startswith("/api/") and not self._require_auth():
                 return
+            if request_path == "/api/diagnostics":
+                with shared["lock"]:
+                    current_config = copy.deepcopy(shared["config"])
+                    last_provider_check = copy.deepcopy(shared.get("last_provider_check"))
+                    last_email_attempt = copy.deepcopy(shared.get("last_email_attempt"))
+                    started_at = str(shared["service_started_at"])
+                    started_monotonic = float(shared["service_started_monotonic"])
+                    history_worker = shared.get("history_thread")
+                snapshot = _diagnostics_snapshot(
+                    current_config,
+                    root,
+                    service_started_at=started_at,
+                    service_started_monotonic=started_monotonic,
+                    last_provider_check=last_provider_check,
+                    last_email_attempt=last_email_attempt,
+                    history_worker_running=bool(history_worker and history_worker.is_alive()),
+                )
+                self._reply(200, {"ok": True, "diagnostics": snapshot})
+                return
             if request_path == "/api/status":
                 with shared["lock"]:
                     current_config = shared["config"]
                     status = _format_report(current_config, root)
+                    _record_provider_check(shared, status)
                     _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "1.1.0",
+                        "version": __version__,
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -882,6 +1103,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 with shared["lock"]:
                     current_config = shared["config"]
                 status = _format_report(current_config, root, force_refresh=True)
+                _record_provider_check(shared, status)
                 _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
                 checked_at = status.get("checked_at") or datetime.now(
                     ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
@@ -910,7 +1132,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "1.1.0",
+                    "version": __version__,
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -937,6 +1159,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 shared["last_request"] = now
                 current_config = shared["config"]
 
+            attempt_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
+            _record_email_attempt(shared, attempt_at, "sending", "Email delivery is in progress.")
             try:
                 report = get_provider(current_config, root).get_location()
                 if report.is_test:
@@ -952,9 +1176,15 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     })
                 except OSError:
                     logger.exception("Email sent, but dashboard activity could not be written")
+                _record_email_attempt(
+                    shared, timestamp, "sent",
+                    f"Delivered to {len(current_config['email'].get('recipients', []))} configured recipient(s).",
+                )
                 logger.info("PingRelay dashboard-triggered location email sent")
                 self._reply(200, {"ok": True, "message": "Location email sent successfully"})
             except LocationError as exc:
+                failed_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
+                _record_email_attempt(shared, failed_at, "not_sent", str(exc)[:180])
                 try:
                     _append_activity(activity_path, {
                         "timestamp": datetime.now().astimezone().isoformat(),
@@ -966,6 +1196,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     logger.exception("Could not record failed location request in dashboard activity")
                 self._reply(409, {"ok": False, "error": str(exc)[:240]})
             except Exception as exc:
+                failed_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
+                _record_email_attempt(shared, failed_at, "failed", f"Delivery failed ({exc.__class__.__name__}). Check service logs.")
                 logger.exception("Dashboard-triggered send failed")
                 try:
                     _append_activity(activity_path, {
@@ -987,6 +1219,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         name="pingrelay-location-history",
         daemon=True,
     )
+    with shared["lock"]:
+        shared["history_thread"] = history_thread
     history_thread.start()
     logger.info("PingRelay background location-history collector started")
     logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
