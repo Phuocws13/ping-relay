@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import os
 import tempfile
+from xml.sax.saxutils import escape
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 _ALLOWED_RETENTION_DAYS = {1, 3, 7, 14}
 _MAX_HISTORY_ENTRIES = 20000
-_MAX_QUERY_POINTS = 1500
+_MAX_QUERY_POINTS = _MAX_HISTORY_ENTRIES
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -211,6 +214,61 @@ def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
                           now: datetime | None = None) -> list[dict[str, Any]]:
     entries, _ = query_location_history(path, retention_days, limit=limit, now=now)
     return list(reversed(entries))
+
+
+def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
+    """Serialize ordered history entries as UTF-8 CSV text."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow([
+        "device_name", "latitude", "longitude", "reported_at_utc",
+        "recorded_at_utc", "source", "google_maps_url",
+    ])
+    for entry in entries:
+        reported = _parse_time(entry.get("last_reported_at"))
+        recorded = _parse_time(entry.get("recorded_at"))
+        if reported is None or recorded is None:
+            continue
+        latitude = float(entry["latitude"])
+        longitude = float(entry["longitude"])
+        writer.writerow([
+            str(entry.get("device_name", "Tracker"))[:80],
+            format(latitude, ".8f"),
+            format(longitude, ".8f"),
+            reported.isoformat().replace("+00:00", "Z"),
+            recorded.isoformat().replace("+00:00", "Z"),
+            str(entry.get("source", "Location source"))[:120],
+            f"https://www.google.com/maps?q={latitude:.8f},{longitude:.8f}",
+        ])
+    return output.getvalue()
+
+
+def export_location_history_gpx(entries: list[dict[str, Any]]) -> str:
+    """Serialize ordered history entries as a GPX 1.1 track of observed reports."""
+    names = {str(entry.get("device_name", "Tracker"))[:80] for entry in entries}
+    track_name = next(iter(names)) if len(names) == 1 else "PingRelay location history"
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<gpx version="1.1" creator="PingRelay" xmlns="http://www.topografix.com/GPX/1/1">',
+        f"<metadata><name>{escape(track_name)}</name></metadata>",
+        "<trk>",
+        f"<name>{escape(track_name)}</name>",
+        "<trkseg>",
+    ]
+    for entry in entries:
+        reported = _parse_time(entry.get("last_reported_at"))
+        if reported is None:
+            continue
+        latitude = float(entry["latitude"])
+        longitude = float(entry["longitude"])
+        timestamp = reported.isoformat().replace("+00:00", "Z")
+        parts.extend([
+            f'<trkpt lat="{latitude:.8f}" lon="{longitude:.8f}">',
+            f"<time>{timestamp}</time>",
+            "</trkpt>",
+        ])
+    parts.extend(["</trkseg>", "</trk>", "</gpx>"])
+    return "\n".join(parts) + "\n"
 
 
 def clear_location_history(path: Path) -> None:
