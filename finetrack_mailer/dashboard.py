@@ -710,6 +710,11 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 try:
                     start_day = date.fromisoformat(start_text) if start_text else None
                     end_day = date.fromisoformat(end_text) if end_text else None
+                    if not start_text and not end_text:
+                        # Include the full rolling retention window, including
+                        # the previous calendar day when the interval crosses midnight.
+                        end_day = datetime.now(zone).date()
+                        start_day = end_day - timedelta(days=retention)
                     if start_day and end_day and start_day > end_day:
                         raise ValueError("History start date must not be after its end date")
                     start_time = (
@@ -738,8 +743,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         "enabled": enabled,
                         "retention_days": retention,
                         "refresh_seconds": refresh_seconds,
-                        "from": start_text or None,
-                        "to": end_text or None,
+                        "from": start_day.isoformat() if start_day else None,
+                        "to": end_day.isoformat() if end_day else None,
                         "entries": entries,
                         "total_count": total_count,
                         "truncated": total_count > len(entries),
