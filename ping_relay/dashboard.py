@@ -1301,6 +1301,9 @@ def run_dashboard(
             except ValueError as exc:
                 self._reply(400, {"ok": False, "error": str(exc)})
                 return
+            if not isinstance(payload, dict):
+                self._reply(400, {"ok": False, "error": "Request body must be a JSON object"})
+                return
 
             if request_path == "/api/location-history/clear":
                 try:
