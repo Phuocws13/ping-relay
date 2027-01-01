@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.5.2] - 2027-01-01
+
+- Standardized typography across the tracker panel, activity, location history, Diagnostics, Settings, dialogs, map controls, and mobile summary sheet.
+- Introduced a shared system-font stack and reusable type-scale tokens without adding a downloaded font or external font request.
+- Increased supporting text and metadata to improve readability, tightened heading hierarchy, and normalized line-height and numeric alignment.
+- Set form fields to 16px on mobile to avoid automatic browser zoom when focused.
+
+
 ## [1.5.1] - 2027-01-01
 
 - Switched the satellite tile URL to Esri's documented `server.arcgisonline.com` World Imagery endpoint.
