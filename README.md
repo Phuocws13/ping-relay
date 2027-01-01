@@ -194,9 +194,10 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 ## Versions
 
 - **0.8.0** — Date-filtered location-history explorer with a route polyline, report-point selection, timeline playback, and a polished accessible motion system.
+- **0.7.0** — Background location-history collection while the service is running, independent of browser activity; uses the configured automatic-refresh interval and remains opt-in.
 - **0.6.0** — Atomic and strictly validated location bridge, separate TEST-only location simulator and validator, send guard for test reports, optional private location history with configurable retention and manual deletion.
-- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, and reduced public session metadata.
-- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
+- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, reduced public session metadata.
+- **0.4.0** — Dark/light/system themes, collapsible details panel, animations, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
 - **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
 - **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.
