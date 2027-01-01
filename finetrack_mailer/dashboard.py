@@ -162,6 +162,39 @@ def _record_history_if_enabled(status: dict[str, Any], config: dict[str, Any], p
         logger.exception("Could not update private location history")
 
 
+def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
+                          history_lock: Any, logger: logging.Logger) -> None:
+    """Poll the configured provider and save a newly observed real report."""
+    if not config.get("dashboard", {}).get("history_enabled", False):
+        return
+    status = _format_report(config, root, force_refresh=True)
+    _record_history_if_enabled(status, config, path, history_lock, logger)
+
+
+def _history_collection_worker(shared: dict[str, Any], root: Path, path: Path,
+                               history_lock: Any, logger: logging.Logger,
+                               stop_event: threading.Event,
+                               wake_event: threading.Event) -> None:
+    """Collect history in the service process without depending on browser activity."""
+    while not stop_event.is_set():
+        with shared["lock"]:
+            current_config = copy.deepcopy(shared["config"])
+        dashboard = current_config.get("dashboard", {})
+        enabled = bool(dashboard.get("history_enabled", False))
+        interval = max(10, min(600, int(dashboard.get("refresh_seconds", 30)))) if enabled else 60
+
+        if enabled:
+            try:
+                _collect_history_once(current_config, root, path, history_lock, logger)
+            except Exception:
+                logger.exception("Background location-history collection failed")
+
+        # A settings change wakes the worker immediately; otherwise poll at the
+        # configured automatic-refresh interval. No browser session is required.
+        if wake_event.wait(timeout=interval):
+            wake_event.clear()
+
+
 def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = False) -> dict[str, Any]:
     timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
     checked_at = datetime.now(ZoneInfo(timezone_name)).isoformat()
@@ -417,6 +450,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     # Migrate only the former built-in default; preserve any user-customized subject.
     if config["email"].get("subject") == "FineTrack Location — {device_name}":
         config["email"]["subject"] = "PingRelay Location — {device_name}"
+    history_stop = threading.Event()
+    history_wakeup = threading.Event()
     shared: dict[str, Any] = {
         "config": config,
         "last_request": 0.0,
@@ -424,13 +459,14 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         "login_failures": {},
         "lock": threading.RLock(),
         "history_lock": threading.Lock(),
+        "history_wakeup": history_wakeup,
     }
     activity_path = _activity_path(root, config)
     location_history_path = _location_history_path(root, config)
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.6"
+        server_version = "PingRelay/0.7"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -644,7 +680,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.6.0",
+                        "version": "0.7.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -736,6 +772,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         }
                         _save_dashboard_settings(settings_path, saved_payload)
                         shared["config"] = updated
+                        shared["history_wakeup"].set()
                     logger.info("PingRelay dashboard settings updated")
                     self._reply(200, {"ok": True, "settings": _public_settings(updated)})
                 except (ValueError, OSError) as exc:
@@ -774,7 +811,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.6.0",
+                    "version": "0.7.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -844,6 +881,15 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
 
     server = ThreadingHTTPServer((bind, port), Handler)
     server.daemon_threads = True
+    history_thread = threading.Thread(
+        target=_history_collection_worker,
+        args=(shared, root, location_history_path, shared["history_lock"], logger,
+              history_stop, history_wakeup),
+        name="pingrelay-location-history",
+        daemon=True,
+    )
+    history_thread.start()
+    logger.info("PingRelay background location-history collector started")
     logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
     print(f"PingRelay private dashboard listening on http://{bind}:{port}/")
     print("Dashboard login uses username/password sessions; bearer authentication remains available for API integrations.")
@@ -852,4 +898,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     except KeyboardInterrupt:
         print("Stopping PingRelay dashboard...")
     finally:
+        history_stop.set()
+        history_wakeup.set()
+        history_thread.join(timeout=2)
         server.server_close()
