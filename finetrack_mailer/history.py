@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -22,6 +23,57 @@ def _parse_time(value: Any) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
     return parsed.astimezone(timezone.utc)
+
+
+def _checkpoint_path(path: Path) -> Path:
+    return path.with_name(path.name + ".cursor")
+
+
+def _report_fingerprint(report: dict[str, Any]) -> str:
+    timestamp = _parse_time(report.get("last_reported_at"))
+    if timestamp is None:
+        raise ValueError("Location history requires a timezone-aware report timestamp")
+    signature = [
+        str(report.get("device_name", "Tracker"))[:80],
+        timestamp.isoformat(),
+        float(report["latitude"]),
+        float(report["longitude"]),
+        str(report.get("source", "Location source"))[:120],
+    ]
+    canonical = json.dumps(signature, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _read_checkpoint(path: Path) -> str | None:
+    try:
+        value = _checkpoint_path(path).read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        return None
+    if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+        return None
+    return value
+
+
+def _write_checkpoint(path: Path, fingerprint: str) -> None:
+    checkpoint = _checkpoint_path(path)
+    checkpoint.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor, name = tempfile.mkstemp(
+        prefix=checkpoint.name + ".", suffix=".tmp", dir=checkpoint.parent
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="ascii") as stream:
+            stream.write(fingerprint + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, checkpoint)
+    except Exception:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def _atomic_write(path: Path, entries: list[dict[str, Any]]) -> None:
@@ -89,6 +141,11 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
         raise ValueError("Location history requires valid numeric coordinates")
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     entries = _load_recent(path, retention_days, current)
+    fingerprint = _report_fingerprint(report)
+    # Preserve the last observed source report independently from the rolling
+    # history window, so expiry or an explicit clear cannot immediately re-add it.
+    if _read_checkpoint(path) == fingerprint:
+        return len(entries)
     signature = (str(report.get("device_name", "")), timestamp.isoformat(),
                  float(latitude), float(longitude), str(report.get("source", "")))
     for existing in entries:
@@ -97,11 +154,13 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
             (existing_timestamp or timestamp).isoformat(), float(existing.get("latitude", 0)),
             float(existing.get("longitude", 0)), str(existing.get("source", "")))
         if existing_signature == signature:
+            _write_checkpoint(path, fingerprint)
             return len(entries)
     entries.append({"device_name": str(report.get("device_name", "Tracker"))[:80],
         "latitude": float(latitude), "longitude": float(longitude), "last_reported_at": timestamp.isoformat(),
         "source": str(report.get("source", "Location source"))[:120], "recorded_at": current.isoformat()})
     _atomic_write(path, entries[-_MAX_HISTORY_ENTRIES:])
+    _write_checkpoint(path, fingerprint)
     return len(entries)
 
 
@@ -154,4 +213,19 @@ def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
 
 def clear_location_history(path: Path) -> None:
     if path.exists():
+        # Remember the newest observed report by its one-way digest, not its
+        # coordinates, so the background worker does not immediately restore it.
+        try:
+            entries = _load_recent(path, 14, datetime.now(timezone.utc))
+        except (OSError, ValueError):
+            entries = []
+        if entries:
+            latest = max(
+                entries,
+                key=lambda item: (
+                    _parse_time(item.get("last_reported_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                    _parse_time(item.get("recorded_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                ),
+            )
+            _write_checkpoint(path, _report_fingerprint(latest))
         path.unlink()
