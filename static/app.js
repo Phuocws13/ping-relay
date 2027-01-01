@@ -26,6 +26,7 @@
   let map = null;
   let mapLibraryPromise = null;
   let marker = null;
+  let searchMarker = null;
   let lastMapReportAt = null;
   let lastMarkerState = null;
   let refreshTimer = null;
@@ -311,6 +312,33 @@
       }
     }
     lastMarkerState = state;
+  }
+
+  function searchMapCoordinates(value) {
+    const match = String(value || "").trim().match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))$/);
+    if (!match) {
+      showToast("Enter coordinates as latitude, longitude (for example 10.123456, 106.654321).", "error");
+      return;
+    }
+    const latitude = Number(match[1]);
+    const longitude = Number(match[2]);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      showToast("Those coordinates are outside the valid latitude/longitude range.", "error");
+      return;
+    }
+    if (!map || !window.L) {
+      showToast("The map is not ready yet. Try again after it loads.", "error");
+      return;
+    }
+    if (searchMarker) map.removeLayer(searchMarker);
+    searchMarker = L.circleMarker([latitude, longitude], {
+      radius:8, color:"#155eaa", weight:3, fillColor:"#ffffff", fillOpacity:1
+    }).addTo(map);
+    searchMarker.bindPopup("Search coordinates<br><strong>"
+      + latitude.toFixed(6) + ", " + longitude.toFixed(6) + "</strong>").openPopup();
+    map.flyTo([latitude, longitude], Math.max(map.getZoom(),14), {animate:true,duration:0.7});
+    showToast("Map centered on the entered coordinates.");
   }
 
   function dateInputValue(date) {
@@ -946,6 +974,16 @@
     }
   });
 
+  $("mapSearchForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    searchMapCoordinates($("mapSearchInput").value);
+  });
+  document.querySelectorAll("[data-map-section]").forEach((button) => {
+    button.addEventListener("click", () => focusDetailsSection(button.dataset.mapSection));
+  });
+  document.querySelectorAll("[data-map-action]").forEach((button) => {
+    button.addEventListener("click", () => triggerMapAction(button.dataset.mapAction));
+  });
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   const historyPresetButtons = Array.from(document.querySelectorAll("[data-history-days]"));
@@ -1015,7 +1053,10 @@
   });
   $("locateButton").addEventListener("click", () => {
     const report = currentStatus?.location?.report;
-    if (map && report) map.setView([report.latitude, report.longitude], defaultMapZoom);
+    if (map && report) {
+      if (searchMarker) { map.removeLayer(searchMarker); searchMarker = null; }
+      map.setView([report.latitude, report.longitude], defaultMapZoom);
+    }
   });
   $("copyCoordinates").addEventListener("click", async () => {
     const value = currentStatus?.location?.report?.coordinates;
@@ -1137,48 +1178,60 @@
     drawHistoryRoute(false);
   }
 
-  function isMobileLayout() {
-    return window.matchMedia
-      ? window.matchMedia("(max-width: 700px)").matches
-      : window.innerWidth <= 700;
-  }
-
-  function setMobilePanelOpen(open) {
+  function setDrawerOpen(open, returnFocus = true) {
     const shell = $("appShell");
     const sidebar = shell.querySelector(".sidebar");
-    const button = $("mobilePanelButton");
+    const menuButton = $("mobilePanelButton");
+    shell.classList.toggle("drawer-open", open);
     shell.classList.toggle("mobile-panel-open", open);
     $("sidebarBackdrop").hidden = !open;
     sidebar.inert = !open;
     sidebar.setAttribute("aria-hidden", String(!open));
-    button.setAttribute("aria-expanded", String(open));
-    const label = open ? "Close details panel" : "Open details panel";
-    button.setAttribute("aria-label", label);
-    button.title = label;
+    const label = open ? "Close navigation drawer" : "Open navigation drawer";
+    menuButton.setAttribute("aria-expanded", String(open));
+    menuButton.setAttribute("aria-label", label);
+    menuButton.title = label;
     $("sidebarToggle").setAttribute("aria-expanded", String(open));
-    $("sidebarToggle").title = label;
     $("sidebarToggle").setAttribute("aria-label", label);
-    if (!open && sidebar.contains(document.activeElement)) button.focus();
-    window.setTimeout(() => { if (map) map.invalidateSize(); }, 340);
+    $("sidebarToggle").title = label;
+    if (!open && returnFocus && sidebar.contains(document.activeElement)) menuButton.focus();
+    window.setTimeout(() => { if (map) map.invalidateSize(); }, 300);
+  }
+
+  function setMobilePanelOpen(open) {
+    setDrawerOpen(open);
   }
 
   function setSidebarCollapsed(collapsed, persist = true) {
-    if (isMobileLayout()) {
-      setMobilePanelOpen(!collapsed);
+    setDrawerOpen(!collapsed);
+  }
+
+  function focusDetailsSection(sectionId) {
+    const target = $(sectionId);
+    if (!target) return;
+    if (target.hidden) {
+      if (sectionId === "locationHistorySection") {
+        showToast("Location history is disabled. Enable it in Settings to collect reports.");
+        $("settingsButton").click();
+      }
       return;
     }
-    const shell = $("appShell");
-    const sidebar = shell.querySelector(".sidebar");
-    sidebar.inert = false;
-    sidebar.removeAttribute("aria-hidden");
-    $("sidebarBackdrop").hidden = true;
-    shell.classList.remove("mobile-panel-open");
-    shell.classList.toggle("sidebar-collapsed", collapsed);
-    $("sidebarToggle").setAttribute("aria-expanded", String(!collapsed));
-    $("sidebarToggle").title = collapsed ? "Expand details panel" : "Collapse details panel";
-    $("sidebarToggle").setAttribute("aria-label", $("sidebarToggle").title);
-    if (persist) storageSet("localStorage", SIDEBAR_KEY, collapsed ? "1" : "0");
-    window.setTimeout(() => { if (map) map.invalidateSize(); }, 260);
+    if (target.tagName === "DETAILS") target.open = true;
+    setDrawerOpen(true, false);
+    document.querySelectorAll("[data-map-section]").forEach((button) => {
+      const selected = button.dataset.mapSection === sectionId;
+      button.classList.toggle("is-active", selected);
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    window.setTimeout(() => target.scrollIntoView({behavior:"smooth",block:"start"}),170);
+  }
+
+  function triggerMapAction(action) {
+    setDrawerOpen(false, false);
+    if (action === "diagnostics") $("diagnosticsButton").click();
+    else if (action === "settings") $("settingsButton").click();
+    else if (action === "lock") $("lockButton").click();
   }
 
   function resetInactivityTimer() {
@@ -1220,17 +1273,11 @@
       if (themePreference === "system") applyTheme("system", false);
     });
   }
-  $("sidebarToggle").addEventListener("click", () => {
-    if (isMobileLayout()) {
-      setMobilePanelOpen(false);
-    } else {
-      setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
-    }
-  });
+  $("sidebarToggle").addEventListener("click", () => setDrawerOpen(false));
   $("mobilePanelButton").addEventListener("click", () => {
-    setMobilePanelOpen(!$("appShell").classList.contains("mobile-panel-open"));
+    setDrawerOpen(!$("appShell").classList.contains("drawer-open"));
   });
-  $("sidebarBackdrop").addEventListener("click", () => setMobilePanelOpen(false));
+  $("sidebarBackdrop").addEventListener("click", () => setDrawerOpen(false));
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -1248,9 +1295,7 @@
         $("sendButton").focus();
         return;
       }
-      if (isMobileLayout() && $("appShell").classList.contains("mobile-panel-open")) {
-        setMobilePanelOpen(false);
-      }
+      if ($("appShell").classList.contains("drawer-open")) setDrawerOpen(false);
       return;
     }
 
@@ -1270,8 +1315,7 @@
       $("locateButton").click();
     } else if (key === "d") {
       event.preventDefault();
-      if (isMobileLayout()) setMobilePanelOpen(!$("appShell").classList.contains("mobile-panel-open"));
-      else setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
+      setDrawerOpen(!$("appShell").classList.contains("drawer-open"));
     }
   });
   for (const eventName of ["pointerdown", "keydown", "touchstart"]) {
@@ -1280,17 +1324,8 @@
 
   applyTheme(themePreference, false);
   function syncResponsivePanel() {
-    if (isMobileLayout()) {
-      $("appShell").classList.remove("sidebar-collapsed");
-      setMobilePanelOpen(false);
-    } else {
-      $("appShell").classList.remove("mobile-panel-open");
-      $("sidebarBackdrop").hidden = true;
-      const sidebar = $("appShell").querySelector(".sidebar");
-      sidebar.inert = false;
-      sidebar.removeAttribute("aria-hidden");
-      setSidebarCollapsed(storageGet("localStorage", SIDEBAR_KEY) === "1", false);
-    }
+    $("appShell").classList.remove("sidebar-collapsed");
+    setDrawerOpen(false, false);
   }
   syncResponsivePanel();
   window.addEventListener("resize", syncResponsivePanel, { passive: true });
