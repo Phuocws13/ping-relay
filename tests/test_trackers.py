@@ -207,6 +207,13 @@ class TrackerRegistryTests(unittest.TestCase):
                 read_location_history(spare_history)[0]["longitude"],
             )
 
+    def test_tracker_settings_reject_newlines_and_invalid_subject_placeholders(self):
+        config = multi_config()
+        with self.assertRaises(ValueError):
+            _validate_settings_update(config, {"device_name": "Spare\\ntracker"}, "spare")
+        with self.assertRaises(ValueError):
+            _validate_settings_update(config, {"subject": "Bad {unknown}"}, "spare")
+
     def test_dashboard_settings_round_trip_preserves_each_trackers_preferences(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
