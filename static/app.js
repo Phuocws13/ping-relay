@@ -2,6 +2,9 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
+  // Remove bearer tokens saved by the older 0.3 browser login.
+  sessionStorage.removeItem("pingrelay_dashboard_token");
+  sessionStorage.removeItem("finetrack_dashboard_token");
   const THEME_KEY = "pingrelay_theme";
   const SIDEBAR_KEY = "pingrelay_sidebar_collapsed";
   let authenticated = false;
