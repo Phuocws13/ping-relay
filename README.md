@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.6.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.7.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -116,7 +116,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.6.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.7.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -168,6 +168,43 @@ sudo systemctl status ping-relay.service --no-pager
 ```
 
 Restore writes each file through a temporary file and atomic replacement; the complete multi-file restore is not one transaction. It does not delete files that are absent from the selected archive. The pre-restore safety snapshot is retained in `backups/`; check the command output for its filename. If a restore stops partway through, that safety snapshot can itself be selected with `backup-restore` to reapply the files it contains. Review restored settings before restarting the service. Backups restore application state, not application source code or the Python virtual environment.
+
+
+
+### Encrypted backup export (optional)
+
+PingRelay can encrypt a verified local archive with the optional `age` command-line tool. This adds no Python dependency and does not change automatic local backups. Install `age` using your operating system's package manager before using these commands.
+
+Create an age key pair on a separate trusted computer:
+
+```bash
+age-keygen -o pingrelay-backup-identity.txt
+```
+
+The tool prints a public recipient beginning with `age1`; copy **only that public recipient** to the Raspberry Pi. Keep `pingrelay-backup-identity.txt` private and off the Pi. Make a secure recovery copy of the identity somewhere separate from the encrypted backups. Never upload or share the private identity.
+
+Encrypt a verified backup to a destination on a different disk or trusted mounted storage:
+
+```bash
+./ping-relay backup-encrypt \
+  --file backups/NAME.tar.gz \
+  --recipient age1YOUR_PUBLIC_RECIPIENT \
+  --output /path/on/separate-storage/pingrelay-NAME.tar.gz.age
+```
+
+The source archive is verified before encryption. The command refuses to overwrite an existing destination and creates the encrypted file with owner-only permissions where supported. An encrypted file on the same SD card is **not** an off-device backup; copy it to storage that is physically separate from the Pi.
+
+To recover, make the encrypted file available on a trusted computer with PingRelay and `age`, then decrypt and verify it:
+
+```bash
+./ping-relay backup-decrypt \
+  --file /path/to/pingrelay-NAME.tar.gz.age \
+  --identity /path/to/pingrelay-backup-identity.txt \
+  --output backups/recovered.tar.gz
+./ping-relay backup-verify --file backups/recovered.tar.gz
+```
+
+The identity file must have private POSIX permissions (normally mode `0600`). Decryption does not restore files automatically. Follow the normal restore procedure only after reviewing the verified archive and stopping the service.
 
 **Privacy and durability:** `backups/` is created with owner-only directory permissions (0700), and archives are owner-readable/writable only (0600). Backups contain SMTP credentials, dashboard authentication settings, and potentially precise location history. They are **not encrypted** and remain on the same Pi storage; filesystem permissions do not protect them from a compromised Pi account or a failed SD card. Keep this directory private and make a separate encrypted/off-device copy if you need disaster recovery.
 
