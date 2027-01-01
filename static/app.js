@@ -356,6 +356,7 @@
       } else {
         historyCursorMarker.setLatLng(position);
       }
+      historyCursorMarker.bringToFront();
       if (panToPoint) {
         map.flyTo(position, Math.max(map.getZoom(), Math.min(defaultMapZoom, 16)), {
           animate: true, duration: 0.48
