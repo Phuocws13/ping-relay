@@ -20,18 +20,8 @@
           <span><strong>PingRelay</strong><small>PRIVATE LOCATION HUB</small></span>
         </a>
         <div class="header-actions">
-          <button class="icon-button" id="sidebarToggle" title="Collapse details panel" aria-label="Collapse details panel" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+          <button class="icon-button" id="sidebarToggle" title="Collapse details panel (D)" aria-label="Collapse details panel (D)" aria-expanded="true" aria-keyshortcuts="D"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
           <button class="icon-button" id="lockButton" title="Lock dashboard" aria-label="Lock dashboard"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></button>
-          <div class="more-menu-container" id="moreMenuContainer">
-            <button class="icon-button more-menu-button" id="moreMenuButton" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
-              <span class="more-menu-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-            </button>
-            <div class="action-menu" id="moreMenu" role="menu" aria-label="Dashboard options" hidden>
-              <button type="button" role="menuitem" id="menuSettings">Dashboard settings</button>
-              <button type="button" role="menuitem" id="menuTheme">Toggle appearance</button>
-              <button type="button" role="menuitem" id="menuLock">Lock dashboard</button>
-            </div>
-          </div>
         </div>
       </header>
 
@@ -48,8 +38,11 @@
           <div class="location-address" id="locationHeadline">Private dashboard is locked</div>
           <p class="muted-copy" id="locationMessage">Sign in to view the latest location report.</p>
           <div class="coordinates-box" id="coordinatesBox" hidden>
-            <div><span class="micro-label">COORDINATES</span><strong id="coordinatesText">—</strong></div>
-            <button class="mini-icon-button" id="copyCoordinates" title="Copy coordinates" aria-label="Copy coordinates"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+            <div class="coordinates-copy"><span class="micro-label">COORDINATES</span><strong id="coordinatesText">—</strong></div>
+            <div class="coordinate-actions">
+              <button class="mini-icon-button" id="copyCoordinates" type="button" title="Copy coordinates" aria-label="Copy coordinates"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+              <button class="mini-icon-button" id="copyMapLink" type="button" title="Copy Google Maps link" aria-label="Copy Google Maps link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2A5 5 0 0 0 12 3.9l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.1-1.1"/></svg></button>
+            </div>
           </div>
           <a class="maps-link" id="googleMapsLink" href="#" target="_blank" rel="noopener noreferrer" hidden><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg> Open in Google Maps <svg class="external-icon" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg></a>
         </section>
@@ -59,7 +52,6 @@
           <div class="detail-row"><span>Report age</span><strong id="reportAge">—</strong></div>
           <div class="detail-row"><span>Source</span><strong id="reportSource">—</strong></div>
           <div class="detail-row"><span>Last checked</span><strong id="lastChecked">—</strong></div>
-          <div class="detail-row"><span>Email recipients</span><strong id="recipientCount">—</strong></div>
         </section>
 
         <button class="primary-action" id="sendButton" disabled>
@@ -68,14 +60,19 @@
           <svg class="action-arrow" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
         </button>
 
-        <section class="activity-section">
-          <div class="section-heading"><span>Recent activity</span><button class="text-button" id="refreshActivity">Refresh</button></div>
+        <details class="activity-section activity-disclosure" id="activityDisclosure">
+          <summary class="activity-summary"><span>Recent activity</span><span class="activity-summary-meta">Updates automatically</span></summary>
           <div class="activity-list" id="activityList"><div class="empty-activity">No activity yet.</div></div>
-        </section>
+        </details>
 
         <section class="activity-section location-history-section" id="locationHistorySection" hidden>
           <div class="section-heading"><span>Location history</span><button class="text-button" id="clearLocationHistory">Clear</button></div>
           <p class="muted-copy" id="locationHistoryStatus">History is disabled.</p>
+          <div class="history-presets" role="group" aria-label="Quick history date ranges">
+            <button type="button" class="history-preset" data-history-days="1">Today</button>
+            <button type="button" class="history-preset" data-history-days="7">7 days</button>
+            <button type="button" class="history-preset" data-history-days="14">14 days</button>
+          </div>
           <div class="history-filters" aria-label="Filter location history by date">
             <label class="history-date-field" for="historyFromInput">From<input id="historyFromInput" type="date"></label>
             <label class="history-date-field" for="historyToInput">To<input id="historyToInput" type="date"></label>
@@ -100,7 +97,7 @@
         <div class="connection-status"><span class="status-dot status-online" id="serviceDot"></span><span id="serviceStatus">Connecting to Pi…</span></div>
         <div class="footer-actions">
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v1.0.0</span>
+          <span class="version-label">v1.1.0</span>
         </div>
       </footer>
     </aside>
@@ -111,10 +108,10 @@
       <div class="map-topbar">
         <div class="map-title-chip"><span class="map-title-icon"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 3l6 3 6-3v14.5L15 21l-6-3-6 3V6.5Z"/><path d="M9 3v15m6-12v15"/></svg></span><span><strong>Location map</strong><small id="mapSubtitle">Waiting for device data</small></span></div>
         <div class="map-toolbar">
-          <button class="map-tool mobile-panel-toggle" id="mobilePanelButton" type="button" aria-label="Open details panel" aria-expanded="false" aria-controls="detailsPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Details</span></button>
-          <button class="map-tool" id="locateButton" title="Center on tracker" aria-label="Center on tracker" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+          <button class="map-tool mobile-panel-toggle" id="mobilePanelButton" type="button" aria-label="Open details panel (D)" title="Open details panel (D)" aria-expanded="false" aria-controls="detailsPanel" aria-keyshortcuts="D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Details</span></button>
+          <button class="map-tool" id="locateButton" title="Center on tracker (L)" aria-label="Center on tracker (L)" aria-keyshortcuts="L" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
           <button class="map-tool theme-tool" id="themeButton" title="Toggle light and dark mode" aria-label="Toggle light and dark mode"><svg viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg></button>
-          <button class="map-tool" id="mapRefreshButton" title="Check for the latest location report" aria-label="Check for the latest location report"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
+          <button class="map-tool" id="mapRefreshButton" title="Check for the latest location report (R)" aria-label="Check for the latest location report (R)" aria-keyshortcuts="R"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
         </div>
       </div>
       <div class="map-empty-state" id="mapEmptyState"><div class="empty-map-symbol"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><strong>Waiting for a location report</strong><span>Use Refresh to re-read the latest report available from your configured location source.</span></div>

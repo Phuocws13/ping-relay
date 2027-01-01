@@ -334,6 +334,34 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn(".mobile-panel-open .sidebar", self.css)
         self.assertIn(".sidebar-backdrop", self.css)
 
+    def test_dashboard_removes_duplicate_controls_and_collapses_activity(self):
+        self.assertNotIn('id="moreMenuButton"', self.html)
+        self.assertNotIn('id="menuSettings"', self.html)
+        self.assertNotIn('id="refreshActivity"', self.html)
+        self.assertNotIn('id="recipientCount"', self.html)
+        self.assertIn('<details class="activity-section activity-disclosure"', self.html)
+        self.assertIn("Updates automatically", self.html)
+        self.assertNotIn("more-menu", self.css)
+        self.assertNotIn("action-menu", self.css)
+        self.assertNotIn("pr-menu-enter", self.css)
+
+    def test_location_history_has_quick_date_ranges_in_device_timezone(self):
+        for days in (1, 7, 14):
+            self.assertIn(f'data-history-days="{days}"', self.html)
+        self.assertIn("function piCalendarToday()", self.javascript)
+        self.assertIn("currentStatus?.server_time", self.javascript)
+        self.assertIn("function shiftIsoDate(value, offset)", self.javascript)
+
+    def test_map_copy_and_keyboard_quality_of_life_controls(self):
+        self.assertIn('id="copyMapLink"', self.html)
+        self.assertIn('aria-keyshortcuts="R"', self.html)
+        self.assertIn('aria-keyshortcuts="L"', self.html)
+        self.assertIn('aria-keyshortcuts="D"', self.html)
+        self.assertIn('copyTextToClipboard(value, "Google Maps link copied")', self.javascript)
+        self.assertIn('if (key === "r")', self.javascript)
+        self.assertIn('key === "l"', self.javascript)
+        self.assertIn('key === "d"', self.javascript)
+
     def test_public_session_probe_does_not_disclose_dashboard_username(self):
         self.assertIn('"authenticated": bool(username)', self.server)
         self.assertNotIn('"authenticated": bool(username), "username": username', self.server)
