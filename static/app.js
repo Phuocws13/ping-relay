@@ -1,10 +1,12 @@
 (() => {
   "use strict";
 
-  const TOKEN_KEY = "pingrelay_dashboard_token";
-  const LEGACY_TOKEN_KEY = "finetrack_dashboard_token";
   const $ = (id) => document.getElementById(id);
-  let token = sessionStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(LEGACY_TOKEN_KEY) || "";
+  const THEME_KEY = "pingrelay_theme";
+  const SIDEBAR_KEY = "pingrelay_sidebar_collapsed";
+  let authenticated = false;
+  let themePreference = localStorage.getItem(THEME_KEY) || "system";
+  let inactivityTimer = null;
   let configuredRefreshSeconds = null;
   let defaultMapZoom = 15;
   let currentStatus = null;
@@ -35,25 +37,27 @@
     $("serviceStatus").textContent = message;
   }
 
-  function lockDashboard(message = "Enter the private access token to continue.") {
-    token = "";
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(LEGACY_TOKEN_KEY);
+  function lockDashboard(message = "Sign in to access your private dashboard.", notifyServer = true) {
+    const hadSession = authenticated;
+    authenticated = false;
+    clearTimeout(inactivityTimer);
+    if (hadSession && notifyServer) {
+      fetch("/api/logout", { method: "POST", credentials: "same-origin", cache: "no-store" }).catch(() => {});
+    }
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
-    $("tokenInput").value = "";
+    $("passwordInput").value = "";
     setConnection(false, "Dashboard locked");
   }
 
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
-    headers.set("Authorization", `Bearer ${token}`);
     if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    const response = await fetch(path, { ...options, headers, cache: "no-store" });
+    const response = await fetch(path, { ...options, headers, cache: "no-store", credentials: "same-origin" });
     let payload;
     try { payload = await response.json(); } catch { payload = { ok: false, error: `HTTP ${response.status}` }; }
     if (response.status === 401) {
-      lockDashboard("The token was rejected. Check it and try again.");
+      lockDashboard("Your session expired. Sign in again.", false);
       throw new Error("Unauthorized");
     }
     if (!response.ok || payload.ok === false) {
@@ -279,19 +283,36 @@
     $("settingsSender").textContent = s.sender;
     $("recipientsInput").value = s.recipients.join(", ");
     $("subjectInput").value = s.subject;
+    $("themeInput").value = themePreference;
     $("settingsError").textContent = "";
     $("settingsOverlay").classList.remove("hidden");
   }
 
-  async function unlockWithToken(candidate) {
-    token = candidate.trim();
-    const result = await api("/api/status");
-    sessionStorage.setItem(TOKEN_KEY, token);
-    sessionStorage.removeItem(LEGACY_TOKEN_KEY);
-    $("tokenInput").value = "";
+  async function unlockWithCredentials(username, password) {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify({ username, password })
+    });
+    let payload;
+    try { payload = await response.json(); } catch { payload = { error: `HTTP ${response.status}` }; }
+    if (!response.ok || payload.ok === false) {
+      const error = new Error(payload.error === "too_many_attempts"
+        ? `Too many attempts. Try again in ${payload.retry_after_seconds || 300} seconds.`
+        : "Username or password is incorrect.");
+      error.status = response.status;
+      throw error;
+    }
+    authenticated = true;
+    $("usernameInput").value = "";
+    $("passwordInput").value = "";
     $("unlockOverlay").classList.add("hidden");
+    const result = await api("/api/status");
     renderStatus(result);
     setConnection(true, `Pi online · ${result.smtp_ready ? "SMTP ready" : "SMTP needs setup"}`);
+    resetInactivityTimer();
     await refreshDashboard(false);
   }
 
@@ -299,20 +320,19 @@
     event.preventDefault();
     const button = event.submitter;
     button.disabled = true;
-    $("unlockError").textContent = "Checking token…";
+    $("unlockError").textContent = "Signing in…";
     try {
-      await unlockWithToken($("tokenInput").value);
+      await unlockWithCredentials($("usernameInput").value.trim(), $("passwordInput").value);
     } catch (error) {
-      token = "";
-      sessionStorage.removeItem(TOKEN_KEY);
-      sessionStorage.removeItem(LEGACY_TOKEN_KEY);
-      $("unlockError").textContent = error.message === "Unauthorized" ? "Token not accepted. Check the value and try again." : error.message;
+      authenticated = false;
+      $("unlockError").textContent = error.message;
     } finally {
       button.disabled = false;
+      $("passwordInput").value = "";
     }
   });
 
-  $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Enter your token to unlock it again."));
+  $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
   $("locateButton").addEventListener("click", () => {
@@ -406,17 +426,80 @@
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && token) refreshDashboard(false, false);
+    if (!document.hidden && authenticated) refreshDashboard(false, false);
   });
 
-  initMap();
-  if (token) {
-    unlockWithToken(token).catch(() => {
-      token = "";
-      sessionStorage.removeItem(TOKEN_KEY);
-      lockDashboard("Your saved session token was rejected. Enter it again.");
-    });
-  } else {
-    lockDashboard();
+  function applyTheme(preference, persist = true) {
+    themePreference = ["light", "dark", "system"].includes(preference) ? preference : "system";
+    if (persist) localStorage.setItem(THEME_KEY, themePreference);
+    const resolved = themePreference === "system"
+      ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : themePreference;
+    document.documentElement.dataset.theme = resolved;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = resolved === "dark" ? "#111827" : "#f8fafc";
+    const button = $("themeButton");
+    if (button) {
+      button.title = `Switch to ${resolved === "dark" ? "light" : "dark"} mode`;
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(resolved === "dark"));
+    }
+    const selector = $("themeInput");
+    if (selector && selector.value !== themePreference) selector.value = themePreference;
   }
+
+  function setSidebarCollapsed(collapsed, persist = true) {
+    $("appShell").classList.toggle("sidebar-collapsed", collapsed);
+    $("sidebarToggle").setAttribute("aria-expanded", String(!collapsed));
+    $("sidebarToggle").title = collapsed ? "Expand details panel" : "Collapse details panel";
+    $("sidebarToggle").setAttribute("aria-label", $("sidebarToggle").title);
+    if (persist) localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+    window.setTimeout(() => { if (map) map.invalidateSize(); }, 260);
+  }
+
+  function resetInactivityTimer() {
+    clearTimeout(inactivityTimer);
+    if (authenticated) {
+      inactivityTimer = window.setTimeout(() => lockDashboard("Signed out after 30 minutes of inactivity."), 30 * 60 * 1000);
+    }
+  }
+
+  async function restoreSession() {
+    try {
+      const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
+      const session = await response.json();
+      if (!response.ok || !session.authenticated) {
+        lockDashboard();
+        return;
+      }
+      authenticated = true;
+      const result = await api("/api/status");
+      $("unlockOverlay").classList.add("hidden");
+      renderStatus(result);
+      setConnection(true, `Pi online · ${result.smtp_ready ? "SMTP ready" : "SMTP needs setup"}`);
+      resetInactivityTimer();
+      await refreshDashboard(false);
+    } catch {
+      lockDashboard("Your session is no longer valid. Sign in again.", false);
+    }
+  }
+
+  $("themeButton").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  $("themeInput").addEventListener("change", () => applyTheme($("themeInput").value));
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+      if (themePreference === "system") applyTheme("system", false);
+    });
+  }
+  $("sidebarToggle").addEventListener("click", () => {
+    setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
+  });
+  for (const eventName of ["pointerdown", "keydown", "touchstart"]) {
+    document.addEventListener(eventName, resetInactivityTimer, { passive: true });
+  }
+
+  initMap();
+  applyTheme(themePreference, false);
+  setSidebarCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1", false);
+  restoreSession();
 })();
