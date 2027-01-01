@@ -573,6 +573,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn(".diagnostic-detail span", self.css)
         self.assertIn(".settings-hint", self.css)
         self.assertIn(".dialog-card input", self.css)
+        self.assertIn(".auth-card .dialog-kicker", self.css)
+        self.assertIn(".auth-card .dialog-footnote", self.css)
         self.assertIn(".mobile-peek-copy small", self.css)
         self.assertIn("font-size: 16px", self.css)
         self.assertIn("line-height: 1.55", self.css)
