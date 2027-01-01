@@ -4,8 +4,10 @@ import argparse
 import json
 import logging
 import os
+import re
 import secrets
 import sys
+from getpass import getpass
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -16,7 +18,7 @@ from .email_service import build_message, send_location_email, send_message
 from .location import get_provider
 from .logging_setup import setup_logging
 from .models import LocationReport
-from .dashboard import run_dashboard
+from .dashboard import hash_dashboard_password, run_dashboard
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -41,6 +43,7 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("status", help="Show non-sensitive service readiness")
     commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
+    commands.add_parser("setup-login", help="Set the dashboard username and password hash in .env")
     commands.add_parser("serve", help="Run the private map dashboard and authenticated API")
     return parser
 
@@ -87,17 +90,83 @@ def _print_status(config: dict, root: Path) -> None:
     print(f"SMTP password loaded: {'yes' if _smtp_ready() else 'no'}")
     print(f"Private dashboard/API enabled: {'yes' if webhook.get('enabled') else 'no'}")
     print(f"Dashboard/API token loaded: {'yes' if len(os.getenv('FTRACK_WEBHOOK_TOKEN', '')) >= 32 else 'no'}")
+    print(f"Dashboard username configured: {'yes' if os.getenv('PINGRELAY_USERNAME', '').strip() else 'no'}")
+    print(f"Dashboard password hash configured: {'yes' if os.getenv('PINGRELAY_PASSWORD_HASH', '').strip() else 'no'}")
     print("Location history: disabled by default; no coordinates are logged by this app")
 
 
-def _run(args: argparse.Namespace) -> int:
+
+
+
+def _setup_login(root: Path) -> int:
+    print("Set the credentials used by the PingRelay web dashboard.")
+    username = input("Dashboard username [admin]: ").strip() or "admin"
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", username):
+        print("Username must be 1–40 characters using letters, numbers, dot, underscore, or hyphen.", file=sys.stderr)
+        return 2
+    password = getpass("New dashboard password (minimum 12 characters): ")
+    if len(password) < 12 or len(password) > 1024:
+        print("Password must contain 12–1024 characters.", file=sys.stderr)
+        return 2
+    confirmation = getpass("Confirm dashboard password: ")
+    if not secrets.compare_digest(password, confirmation):
+        print("Passwords did not match; no changes were made.", file=sys.stderr)
+        return 2
+
+    env_path = root / ".env"
+    try:
+        existing = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    except OSError as exc:
+        print(f"Cannot read .env: {exc}", file=sys.stderr)
+        return 1
+    values = {
+        "PINGRELAY_USERNAME": username,
+        "PINGRELAY_PASSWORD_HASH": hash_dashboard_password(password),
+    }
+    output: list[str] = []
+    written: set[str] = set()
+    for line in existing:
+        candidate = line.strip()
+        if candidate.startswith("export "):
+            candidate = candidate[7:].strip()
+        key = candidate.split("=", 1)[0].strip() if "=" in candidate and not candidate.startswith("#") else ""
+        if key in values:
+            if key not in written:
+                output.append(f"{key}={values[key]}")
+                written.add(key)
+        else:
+            output.append(line)
+    for key, value in values.items():
+        if key not in written:
+            output.append(f"{key}={value}")
+    temporary = env_path.with_name(".env.tmp")
+    try:
+        temporary.write_text("\n".join(output).rstrip() + "\n", encoding="utf-8")
+        temporary.chmod(0o600)
+        os.replace(temporary, env_path)
+    except OSError as exc:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        print(f"Could not safely update .env: {exc}", file=sys.stderr)
+        return 1
+    print(f"Dashboard login saved for user '{username}'. The password itself was not written to disk.")
+    print("Restart ping-relay.service to load the new credentials.")
+    return 0
+
+
+def _run(args: argparse.Namespace) -> int:def _run(args: argparse.Namespace) -> int:
     config, root = load_config(args.config)
     load_environment(root / ".env")
 
     if args.command == "generate-token":
         print(secrets.token_urlsafe(36))
-        print("Copy this into FTRACK_WEBHOOK_TOKEN in .env. It unlocks the private PingRelay dashboard/API. Keep it secret and never commit it.")
+        print("Copy this into FTRACK_WEBHOOK_TOKEN in .env for legacy bearer-authenticated API clients. Keep it secret and never commit it.")
         return 0
+
+    if args.command == "setup-login":
+        return _setup_login(root)
 
     logger = setup_logging(config, root)
 
