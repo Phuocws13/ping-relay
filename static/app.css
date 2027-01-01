@@ -2,3 +2,93 @@
 @media(max-width:900px){.app-shell{grid-template-columns:335px minmax(0,1fr)}.sidebar-scroll{padding-left:16px;padding-right:16px}.side-header,.side-footer{padding-left:16px;padding-right:16px}.map-topbar{left:12px;right:12px;top:12px}}
 @media(max-width:700px){html,body{overflow:hidden}.app-shell{display:flex;flex-direction:column;height:100dvh;min-height:0}.map-panel{order:1;flex:1;min-height:38dvh}.sidebar{order:2;flex:0 0 min(48dvh,430px);min-height:220px;border-right:0;border-top:1px solid #dce3eb;box-shadow:0 -4px 20px rgba(25,40,60,.08)}.side-header{height:54px;flex-basis:54px;padding:0 15px}.brand-mark{width:31px;height:31px}.brand-mark svg{width:19px;height:19px}.brand strong{font-size:14px}.brand small{font-size:8px}.sidebar-scroll{padding:12px 15px 18px}.section-kicker{display:none}.device-card{margin-top:0;padding:9px}.device-icon{width:33px;height:33px}.location-section{padding:13px 1px}.location-address{margin-top:10px;font-size:19px}.muted-copy{font-size:10.5px}.report-details{padding:8px 1px}.detail-row{margin:7px 0}.primary-action{margin-top:12px;padding:10px 12px}.activity-section{padding-top:16px}.side-footer{padding:9px 15px calc(9px + env(safe-area-inset-bottom))}.connection-status{display:none}.footer-actions{margin:0}.map-topbar{top:9px;left:9px;right:9px}.map-title-chip{padding:7px 9px}.map-toolbar{padding:3px}.map-tool{width:31px;height:31px}.map-empty-state{top:43%;padding:16px 18px}.map-bottom-card{left:10px;bottom:26px;padding:10px 12px}.map-attribution-note{font-size:8px}.dialog-card{padding:21px}.settings-card{padding:0}.settings-heading{padding:17px 18px 12px}.settings-body{padding:2px 18px 10px}.settings-actions{padding:12px 18px 16px}}
 @media(max-width:390px){.sidebar{flex-basis:49dvh}.location-address{font-size:17px}.map-title-chip small{font-size:8.5px}.map-toolbar{gap:0}.map-tool{width:29px}}
+
+
+/* PingRelay dashboard refinements */
+:root{
+  --blue:#2563eb;
+  --blue-dark:#1d4ed8;
+  --panel-shadow:0 10px 32px rgba(18,32,52,.13);
+}
+:focus-visible{
+  outline:3px solid rgba(37,99,235,.38);
+  outline-offset:2px;
+}
+.brand-mark{background:linear-gradient(145deg,#eaf1ff,#dce8ff)}
+.brand strong{letter-spacing:-.55px}
+.map-panel{isolation:isolate}
+.map-canvas{background:#e9eef2}
+.map-title-chip{max-width:min(360px,calc(100vw - 130px))}
+.map-title-chip>span:last-child{min-width:0}
+.map-title-chip strong,.map-title-chip small{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.map-toolbar{gap:4px}
+.map-tool{width:38px;height:38px;transition:background .16s,color .16s,transform .16s}
+.map-tool:active:not(:disabled){transform:scale(.94)}
+.map-tool.is-loading svg{animation:pingrelay-spin .8s linear infinite}
+@keyframes pingrelay-spin{to{transform:rotate(360deg)}}
+.freshness-pill{border:1px solid transparent}
+.freshness-pill.fresh{border-color:#b8ebcb}
+.freshness-pill.stale{border-color:#f5d69d}
+.freshness-pill.error{border-color:#f1c0c0}
+.map-empty-state{z-index:350;max-width:360px}
+.map-empty-state.state-unavailable .empty-map-symbol{background:#fff0f0;color:#c24141}
+.map-bottom-card{max-width:min(390px,calc(100% - 36px))}
+.tracker-pin.stale:before{background:#d28a22}
+.tracker-pin.stale .pin-pulse{background:rgba(210,138,34,.17);animation:none}
+.side-footer{padding-bottom:max(15px,env(safe-area-inset-bottom))}
+.settings-group input,.settings-group textarea,.settings-group select{
+  min-height:40px;
+}
+.settings-group textarea{resize:vertical;line-height:1.5}
+.readonly-row strong{overflow-wrap:anywhere;text-align:right}
+.dialog-actions button,.primary-action,.footer-button,.text-button{
+  transition:background .16s,color .16s,transform .16s,border-color .16s;
+}
+.dialog-actions button:focus-visible,.primary-action:focus-visible{
+  outline-offset:3px;
+}
+@media(max-width:1000px) and (min-width:701px){
+  .app-shell{grid-template-columns:320px minmax(0,1fr)}
+  .sidebar-scroll{padding-left:16px;padding-right:16px}
+  .side-header,.side-footer{padding-left:16px;padding-right:16px}
+  .map-bottom-card{left:14px;bottom:18px}
+}
+@media(max-width:700px){
+  .app-shell{height:100svh;height:100dvh}
+  .map-panel{flex:1 1 48%;min-height:220px}
+  .sidebar{flex:0 0 min(54dvh,500px);min-height:230px}
+  .sidebar-scroll{overscroll-behavior:contain}
+  .map-topbar{gap:7px}
+  .map-title-chip{max-width:calc(100% - 100px);gap:7px}
+  .map-title-chip small{max-width:190px}
+  .map-toolbar{flex:none}
+  .map-tool{width:34px;height:34px}
+  .map-bottom-card{left:10px;bottom:23px;max-width:calc(100% - 20px)}
+  .map-empty-state{top:46%;width:min(330px,calc(100% - 28px))}
+  .side-footer{position:relative}
+  .settings-card{max-height:calc(100dvh - 24px)}
+}
+@media(max-width:420px){
+  .sidebar{flex-basis:56dvh}
+  .location-address{font-size:18px}
+  .device-copy strong{font-size:12px}
+  .map-title-chip{padding:6px 8px}
+  .map-title-icon{width:27px;height:27px}
+  .map-title-chip strong{font-size:10.5px}
+  .map-title-chip small{font-size:8px;max-width:145px}
+  .map-tool{width:31px;height:31px}
+  .map-bottom-card{gap:10px}
+  .map-bottom-copy strong{font-size:11px}
+  .settings-heading{padding-left:15px;padding-right:15px}
+  .settings-body{padding-left:15px;padding-right:15px}
+}
+@media(max-height:690px) and (max-width:700px){
+  .sidebar{flex-basis:58dvh}
+  .sidebar-scroll{padding-top:8px;padding-bottom:10px}
+  .location-section{padding:10px 1px}
+  .report-details{padding:5px 1px}
+  .detail-row{margin:5px 0}
+  .activity-section{padding-top:10px}
+}
