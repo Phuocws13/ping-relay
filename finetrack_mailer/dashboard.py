@@ -452,7 +452,13 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
             origin = self.headers.get("Origin")
             if origin:
                 try:
-                    return urlsplit(origin).netloc.casefold() == self.headers.get("Host", "").casefold()
+                    parsed = urlsplit(origin)
+                    return (
+                        parsed.scheme == "http"
+                        and parsed.netloc.casefold() == self.headers.get("Host", "").casefold()
+                        and not parsed.username
+                        and not parsed.password
+                    )
                 except ValueError:
                     return False
             return self.headers.get("Sec-Fetch-Site", "").casefold() != "cross-site"
@@ -503,6 +509,13 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 if not (password_ok and username_ok):
                     attempts.append(now)
                     shared["login_failures"][client_ip] = attempts
+                    if len(shared["login_failures"]) > 128:
+                        oldest_ip = min(
+                            shared["login_failures"],
+                            key=lambda address: shared["login_failures"][address][-1] if shared["login_failures"][address] else 0,
+                        )
+                        if oldest_ip != client_ip:
+                            shared["login_failures"].pop(oldest_ip, None)
                     self._reply(401, {"ok": False, "error": "invalid_credentials"})
                     return
 
