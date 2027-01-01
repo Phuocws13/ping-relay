@@ -511,6 +511,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('data-map-action="settings"', self.html)
         self.assertIn('data-map-action="lock"', self.html)
         self.assertIn("function searchMapCoordinates", self.javascript)
+        parser_line = next(line for line in self.javascript.splitlines() if "const match = String(value ||" in line)
+        self.assertEqual(parser_line.count(chr(92)), 7)
         self.assertIn("latitude < -90", self.javascript)
         self.assertIn("longitude > 180", self.javascript)
         self.assertIn("function focusDetailsSection", self.javascript)
