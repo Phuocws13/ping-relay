@@ -111,7 +111,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.1.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.2.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -194,6 +194,7 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 
 ## Versions
 
+- **1.2.0** — Fixed the stale overflow-menu callback left in Settings loading and added an authenticated diagnostics view for process uptime, provider/bridge state, SMTP configuration and last delivery, local storage, network bind scope, and history-worker status. SMTP and Tailscale connectivity are explicitly distinguished from local configuration checks.
 - **1.1.0** — Simplified the dashboard by removing repeated controls, collapsing Recent Activity by default, adding timezone-correct history date presets, one-tap Google Maps link copying, and keyboard shortcuts (R refresh, L locate, D details, Escape close). Reduced the desktop sidebar width and tightened report summary cards.
 - **1.0.0** — Renamed the active Python package to `ping_relay`, removed the obsolete `finetrack` launcher, and rebuilt the mobile layout around a full-screen map with a touch-friendly details drawer. Desktop keeps its persistent collapsible details sidebar. Updated tracker defaults for Apple Find My accessory 45297 / CM816.
 - **0.9.0** — Authenticated CSV and GPX-waypoint exports for the selected location-history date range, with safer metadata encoding and export tests.
