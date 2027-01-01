@@ -51,6 +51,8 @@ def _load_recent(path: Path, retention_days: int, now: datetime) -> list[dict[st
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return []
+    except UnicodeDecodeError as exc:
+        raise ValueError("Location history file is not valid UTF-8") from exc
     entries: list[dict[str, Any]] = []
     for line in lines[-_MAX_HISTORY_ENTRIES:]:
         try:
@@ -94,7 +96,6 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
             (existing_timestamp or timestamp).isoformat(), float(existing.get("latitude", 0)),
             float(existing.get("longitude", 0)), str(existing.get("source", "")))
         if existing_signature == signature:
-            _atomic_write(path, entries)
             return len(entries)
     entries.append({"device_name": str(report.get("device_name", "Tracker"))[:80],
         "latitude": float(latitude), "longitude": float(longitude), "last_reported_at": timestamp.isoformat(),
@@ -106,8 +107,14 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
 def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
                           now: datetime | None = None) -> list[dict[str, Any]]:
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    try:
+        original_count = len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
+    except UnicodeDecodeError as exc:
+        raise ValueError("Location history file is not valid UTF-8") from exc
     entries = _load_recent(path, retention_days, current)
-    if path.exists():
+    # Rewrite only when expired, invalid, or over-limit entries were actually removed.
+    # Ordinary dashboard polls should not cause repeated SD-card writes.
+    if path.exists() and len(entries) != original_count:
         _atomic_write(path, entries)
     return list(reversed(entries[-max(1, min(500, limit)):]))
 

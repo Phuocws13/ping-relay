@@ -184,7 +184,8 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - Browser sessions use an HttpOnly, SameSite=Strict cookie, expire after 30 minutes of inactivity or 12 hours maximum, and are invalidated when the service restarts. Failed logins are rate-limited.
 - Mutating browser requests are checked for same-origin; the API still accepts bearer tokens for existing trusted integrations.
 - Bind only to a Tailscale IP or loopback. Do not bind to `0.0.0.0` or forward the port from your router.
-- `/health` is unauthenticated and returns only basic service health. `/api/session` exposes only whether the browser has a valid session; dashboard data and controls under `/api/*` require a session or valid bearer token.\n- The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
+- `/health` is unauthenticated and returns only basic service health. `/api/session` exposes only whether the browser has a valid session; dashboard data and controls under `/api/*` require a session or valid bearer token.
+- The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
 - Location history is disabled by default. When enabled in Dashboard Settings, only unique real reports observed during dashboard polling are stored in `data/location_history.jsonl`; simulated reports are excluded. Retention is 1, 3, 7, or 14 days (7 by default), and the dashboard can clear the file. This is precise location data: keep it private and use the shortest retention that meets your needs.
@@ -193,7 +194,8 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 ## Versions
 
 - **0.6.0** — Atomic and strictly validated location bridge, separate TEST-only location simulator and validator, send guard for test reports, optional private location history with configurable retention and manual deletion.
-- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, and reduced public session metadata.\n- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
+- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, and reduced public session metadata.
+- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
 - **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
 - **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.

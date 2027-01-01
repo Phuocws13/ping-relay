@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from .config import resolve_project_path
 from .location import validate_freshness
-from .models import LocationReport
+from .models import LocationError, LocationReport
 
 
 class EmailConfigurationError(RuntimeError):
@@ -185,5 +185,7 @@ def send_location_email(
     force_stale: bool = False,
     is_test: bool = False,
 ) -> None:
+    if report.is_test and not is_test:
+        raise LocationError("Simulated TEST location reports cannot be sent as real tracker emails.")
     message = build_message(report, config, root, is_test=is_test, force_stale=force_stale)
     send_message(message, config, logger)

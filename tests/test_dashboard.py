@@ -13,7 +13,6 @@ from finetrack_mailer.dashboard import (
     _format_report,
     _load_dashboard_settings,
     _public_settings,
-    _public_settings,
     _read_activity,
     _save_dashboard_settings,
     _validate_settings_update,
@@ -87,32 +86,6 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(updated["timezone"], "Asia/Ho_Chi_Minh")
         self.assertEqual(updated["dashboard"]["map_zoom"], 17)
         self.assertEqual(config["device"]["name"], "UGREEN FineTrack Duo 2")
-
-    def test_history_settings_are_opt_in_and_validate_retention(self):
-        config = sample_config()
-        self.assertFalse(_public_settings(config)["history_enabled"])
-        self.assertEqual(_public_settings(config)["history_retention_days"], 7)
-        updated = _validate_settings_update(config, {"history_enabled": True, "history_retention_days": 3})
-        self.assertTrue(updated["dashboard"]["history_enabled"])
-        self.assertEqual(updated["dashboard"]["history_retention_days"], 3)
-        with self.assertRaises(ValueError):
-            _validate_settings_update(config, {"history_enabled": 1})
-        with self.assertRaises(ValueError):
-            _validate_settings_update(config, {"history_retention_days": 30})
-
-    def test_test_report_is_visible_but_never_sendable(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / "data").mkdir()
-            (root / "data" / "current_location.json").write_text(json.dumps({
-                "latitude": 0.0, "longitude": 0.0,
-                "last_reported_at": datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).isoformat(),
-                "source": "SIMULATED TEST DATA", "is_test": True,
-            }), encoding="utf-8")
-            result = _format_report(sample_config(), root)
-            self.assertEqual(result["state"], "test")
-            self.assertFalse(result["can_send"])
-            self.assertTrue(result["report"]["is_test"])
 
     def test_history_settings_are_opt_in_and_validate_retention(self):
         config = sample_config()
