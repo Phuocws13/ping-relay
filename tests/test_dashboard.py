@@ -8,8 +8,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from finetrack_mailer.history import read_location_history
 from finetrack_mailer.dashboard import (
     _append_activity,
+    _collect_history_once,
     _format_report,
     _load_dashboard_settings,
     _public_settings,
@@ -98,6 +100,55 @@ class DashboardTests(unittest.TestCase):
             _validate_settings_update(config, {"history_enabled": 1})
         with self.assertRaises(ValueError):
             _validate_settings_update(config, {"history_retention_days": 30})
+
+    def test_background_history_collection_runs_without_dashboard_requests(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            report_time = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+            (root / "data" / "current_location.json").write_text(json.dumps({
+                "device_name": "UGREEN FineTrack Duo 2",
+                "latitude": 10.123456,
+                "longitude": 106.654321,
+                "last_reported_at": report_time.isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            config = sample_config()
+            config["dashboard"]["history_enabled"] = True
+            history_path = root / "data" / "location_history.jsonl"
+
+            lock = __import__("threading").Lock()
+            _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
+            _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
+
+            entries = read_location_history(history_path)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["latitude"], 10.123456)
+            self.assertEqual(entries[0]["source"], "test fixture")
+
+    def test_background_history_collection_skips_disabled_and_test_reports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            test_time = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+            live_path = root / "data" / "current_location.json"
+            history_path = root / "data" / "location_history.jsonl"
+            live_path.write_text(json.dumps({
+                "latitude": 0.0,
+                "longitude": 0.0,
+                "last_reported_at": test_time.isoformat(),
+                "source": "SIMULATED TEST DATA",
+                "is_test": True,
+            }), encoding="utf-8")
+            config = sample_config()
+            lock = __import__("threading").Lock()
+
+            _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
+            self.assertFalse(history_path.exists())
+
+            config["dashboard"]["history_enabled"] = True
+            _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
+            self.assertFalse(history_path.exists())
 
     def test_test_report_is_visible_but_never_sendable(self):
         with tempfile.TemporaryDirectory() as temp:
