@@ -2,6 +2,12 @@
 
 All notable project changes are recorded here.
 
+## [0.9.0] - 2027-01-01
+
+- Added authenticated CSV and GPX exports using the selected history date range.
+- Added UTC timestamp serialization, safe GPX XML escaping, spreadsheet-formula neutralization for CSV text fields, and date-window/export regression tests.
+- Increased the bounded internal history-query capacity for exports while keeping the interactive map response capped at 1,500 points.
+
 ## [0.8.0] - 2027-01-01
 
 - Added server-side date filtering for private location history, a chronological route polyline, report-point selection, and timeline playback.
