@@ -1430,3 +1430,41 @@ button, input, textarea, select {
     font-size: 20px;
   }
 }
+
+
+/* PingRelay 1.8.0 — multi-tracker switcher and marker palette. */
+.tracker-switcher {
+  display:flex; min-width:0; flex:0 1 180px; align-items:center;
+  padding:3px 9px 3px 11px; border:1px solid rgba(220,227,235,.95);
+  border-radius:999px; background:rgba(255,255,255,.97);
+  box-shadow:0 3px 12px rgba(20,43,69,.095);
+}
+.tracker-switcher[hidden] { display:none !important; }
+.tracker-switcher select {
+  width:100%; min-width:0; height:32px; padding:0 20px 0 0;
+  border:0; outline:0; background:transparent; color:#334155;
+  font:inherit; font-size:12px; font-weight:700; cursor:pointer;
+  text-overflow:ellipsis;
+}
+.tracker-switcher select:focus-visible { outline:2px solid rgba(37,99,235,.5); outline-offset:2px; border-radius:5px; }
+:root[data-theme="dark"] .tracker-switcher { border-color:#394a60; background:rgba(20,33,51,.96); }
+:root[data-theme="dark"] .tracker-switcher select { color:#dce6f3; }
+.tracker-pin.is-secondary { opacity:.86; }
+.tracker-pin.tracker-color-1:before { background:#0d9488; }
+.tracker-pin.tracker-color-2:before { background:#7c3aed; }
+.tracker-pin.tracker-color-3:before { background:#d97706; }
+.tracker-pin.tracker-color-4:before { background:#db2777; }
+.tracker-pin.tracker-color-5:before { background:#0891b2; }
+.tracker-pin.tracker-color-1 .pin-pulse { background:rgba(13,148,136,.18); }
+.tracker-pin.tracker-color-2 .pin-pulse { background:rgba(124,58,237,.18); }
+.tracker-pin.tracker-color-3 .pin-pulse { background:rgba(217,119,6,.18); }
+.tracker-pin.tracker-color-4 .pin-pulse { background:rgba(219,39,119,.18); }
+.tracker-pin.tracker-color-5 .pin-pulse { background:rgba(8,145,178,.18); }
+@media (max-width:1100px) {
+  .tracker-switcher { flex-basis:145px; padding-left:9px; }
+  .tracker-switcher select { font-size:11px; }
+}
+@media (max-width:700px) {
+  .tracker-switcher { min-width:105px; max-width:150px; flex:0 1 150px; min-height:35px; padding:2px 8px; }
+  .tracker-switcher select { height:29px; font-size:11px; }
+}
