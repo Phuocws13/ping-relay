@@ -83,7 +83,7 @@ Set up the dashboard account. This prompts for a username and password without e
 chmod 600 .env
 ```
 
-Keep the token private for bearer-authenticated API clients. The browser dashboard signs in with the username/password above; it no longer stores the API token in browser storage. The browser dashboard now signs in with the username/password above; it no longer stores the API token in browser storage.
+Keep the token private for bearer-authenticated API clients. The browser dashboard signs in with the username/password above and does not store the API token in browser storage.
 
 Validate the setup and run tests:
 
