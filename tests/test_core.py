@@ -196,6 +196,7 @@ class CoreTests(unittest.TestCase):
             "source": "@SUM(1,1)",
         }
         import csv
+        import io
         rows = list(csv.DictReader(io.StringIO(export_location_history_csv([entry]))))
         self.assertEqual(rows[0]["device_name"], "'=HYPERLINK(1)")
         self.assertEqual(rows[0]["source"], "'@SUM(1,1)")
