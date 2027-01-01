@@ -215,7 +215,7 @@
   }
 
   async function refreshDashboard(showErrors = false, manual = false) {
-    if (!token || refreshInProgress) return;
+    if (!authenticated || refreshInProgress) return;
     refreshInProgress = true;
     const refreshButton = $("mapRefreshButton");
     if (manual && refreshButton) {
