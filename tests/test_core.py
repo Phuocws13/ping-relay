@@ -10,7 +10,14 @@ from finetrack_mailer.email_service import build_message, google_maps_url, send_
 from finetrack_mailer.location import StaleLocationError, validate_freshness
 from finetrack_mailer.models import LocationError, LocationReport
 from finetrack_mailer.providers.json_file import JsonFileProvider, write_location_file
-from finetrack_mailer.history import clear_location_history, query_location_history, read_location_history, record_location_report
+from finetrack_mailer.history import (
+    clear_location_history,
+    export_location_history_csv,
+    export_location_history_gpx,
+    query_location_history,
+    read_location_history,
+    record_location_report,
+)
 
 
 BASE = Path(__file__).resolve().parents[1]
@@ -140,6 +147,57 @@ class CoreTests(unittest.TestCase):
             )
             self.assertEqual(total, 2)
             self.assertEqual([item["longitude"] for item in entries], [106.2, 106.3])
+
+    def test_location_history_exports_csv_and_gpx_safely(self):
+        import csv
+        import io
+        import xml.etree.ElementTree as ET
+
+        entries = [{
+            "device_name": "Tracker <North> & One",
+            "latitude": 10.12345678,
+            "longitude": -106.98765432,
+            "last_reported_at": "2027-01-01T10:00:00+07:00",
+            "recorded_at": "2027-01-01T10:01:00+07:00",
+            "source": "Find My",
+        }, {
+            "device_name": "Tracker <North> & One",
+            "latitude": 10.22345678,
+            "longitude": -106.88765432,
+            "last_reported_at": "2027-01-01T10:05:00+07:00",
+            "recorded_at": "2027-01-01T10:06:00+07:00",
+            "source": "Find My",
+        }]
+
+        csv_text = export_location_history_csv(entries)
+        rows = list(csv.DictReader(io.StringIO(csv_text)))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["device_name"], "Tracker <North> & One")
+        self.assertEqual(rows[0]["reported_at_utc"], "2027-01-01T03:00:00Z")
+        self.assertEqual(rows[0]["latitude"], "10.12345678")
+        self.assertIn("https://www.google.com/maps?q=10.12345678,-106.98765432", csv_text)
+
+        gpx_text = export_location_history_gpx(entries)
+        root = ET.fromstring(gpx_text)
+        namespace = {"gpx": "http://www.topografix.com/GPX/1/1"}
+        self.assertEqual(root.findtext("gpx:trk/gpx:name", namespaces=namespace), "Tracker <North> & One")
+        points = root.findall(".//gpx:trkpt", namespace)
+        self.assertEqual(len(points), 2)
+        self.assertEqual(points[0].attrib["lat"], "10.12345678")
+        self.assertEqual(points[0].attrib["lon"], "-106.98765432")
+        self.assertEqual(points[0].findtext("gpx:time", namespaces=namespace), "2027-01-01T03:00:00Z")
+
+    def test_history_csv_export_neutralizes_spreadsheet_formulas(self):
+        entry = {
+            "device_name": "=HYPERLINK(1)",
+            "latitude": 10.0, "longitude": 106.0,
+            "last_reported_at": "2027-01-01T00:00:00+00:00",
+            "recorded_at": "2027-01-01T00:00:01+00:00",
+            "source": "@SUM(1,1)",
+        }
+        rows = export_location_history_csv([entry]).splitlines()
+        self.assertTrue(rows[1].startswith("'=HYPERLINK"))
+        self.assertIn(",'@SUM(1,1),", rows[1])
 
     def test_location_history_query_rejects_naive_and_reversed_bounds(self):
         with tempfile.TemporaryDirectory() as temp:
