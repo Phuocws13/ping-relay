@@ -180,7 +180,8 @@ class CoreTests(unittest.TestCase):
         gpx_text = export_location_history_gpx(entries)
         root = ET.fromstring(gpx_text)
         namespace = {"gpx": "http://www.topografix.com/GPX/1/1"}
-        self.assertEqual(root.findtext("gpx:trk/gpx:name", namespaces=namespace), "Tracker <North> & One")
+        self.assertEqual(root.findtext("gpx:metadata/gpx:name", namespaces=namespace), "Tracker <North> & One")
+        self.assertEqual(points[0].findtext("gpx:name", namespaces=namespace), "Tracker <North> & One")
         points = root.findall(".//gpx:wpt", namespace)
         self.assertEqual(len(points), 2)
         self.assertEqual(points[0].attrib["lat"], "10.12345678")
