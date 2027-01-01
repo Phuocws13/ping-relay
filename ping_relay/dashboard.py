@@ -1308,7 +1308,10 @@ def run_dashboard(
                 try:
                     with shared["lock"]:
                         current_config = copy.deepcopy(shared["config"])
-                    selected = get_tracker(current_config, payload.get("tracker_id") if isinstance(payload, dict) else None)
+                    if payload.get("tracker_id") is None and len(list_trackers(current_config, include_disabled=False)) > 1:
+                        self._reply(400, {"ok": False, "error": "tracker_id_required"})
+                        return
+                    selected = get_tracker(current_config, payload.get("tracker_id"))
                     selected_history_path = tracker_history_path(root, current_config, selected["id"])
                     with shared["history_lock"]:
                         clear_location_history(selected_history_path)
@@ -1322,9 +1325,11 @@ def run_dashboard(
 
             if request_path == "/api/settings":
                 try:
-                    requested_tracker = payload.get("tracker_id") if isinstance(payload, dict) else None
-                    clean_payload = {key: value for key, value in payload.items() if key != "tracker_id"} if isinstance(payload, dict) else payload
+                    requested_tracker = payload.get("tracker_id")
+                    clean_payload = {key: value for key, value in payload.items() if key != "tracker_id"}
                     with shared["lock"]:
+                        if requested_tracker is None and len(list_trackers(shared["config"], include_disabled=False)) > 1:
+                            raise ValueError("Multiple trackers are configured. Specify tracker_id.")
                         updated = _validate_settings_update(shared["config"], clean_payload, requested_tracker)
                         saved_payload = _dashboard_settings_document(updated)
                         _save_dashboard_settings(settings_path, saved_payload)
