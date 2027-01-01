@@ -71,9 +71,12 @@ class CoreTests(unittest.TestCase):
                 "last_reported_at": "2026-12-31T10:00:00+07:00",
                 "source": "test fixture",
             }), encoding="utf-8")
-            report = JsonFileProvider(path, "Fallback").get_location()
+            provider = JsonFileProvider(path, "Fallback")
+            report = provider.get_location()
+            refreshed = provider.refresh()
             self.assertEqual(report.device_name, "Test tracker")
             self.assertAlmostEqual(report.latitude, 10.1)
+            self.assertEqual(refreshed.last_reported_at, report.last_reported_at)
 
     def test_stale_policy_blocks_old_report(self):
         report = LocationReport(
