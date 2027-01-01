@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import __version__
+from .config import resolve_project_path
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
