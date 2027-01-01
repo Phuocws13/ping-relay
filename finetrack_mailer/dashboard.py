@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import base64
 import copy
+import hashlib
 import hmac
 import ipaddress
 import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
+from http.cookies import SimpleCookie
 from datetime import datetime
 from email.utils import parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +24,53 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .models import LocationError
+
+
+
+
+_PASSWORD_HASH_ITERATIONS = 310_000
+_SESSION_IDLE_SECONDS = 30 * 60
+_SESSION_MAX_SECONDS = 12 * 60 * 60
+_LOGIN_WINDOW_SECONDS = 5 * 60
+_LOGIN_MAX_FAILURES = 5
+_SESSION_COOKIE = "pingrelay_session"
+
+
+def hash_dashboard_password(password: str) -> str:
+    """Create a salted PBKDF2-SHA256 verifier; the plaintext is never stored."""
+    if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
+        raise ValueError("Dashboard password must contain 12–1024 characters")
+    salt = secrets.token_bytes(16)
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PASSWORD_HASH_ITERATIONS)
+    salt_text = base64.urlsafe_b64encode(salt).decode("ascii").rstrip("=")
+    derived_text = base64.urlsafe_b64encode(derived).decode("ascii").rstrip("=")
+    return f"pbkdf2_sha256${_PASSWORD_HASH_ITERATIONS}${salt_text}${derived_text}"
+
+
+def _decode_dashboard_password_hash(encoded: str) -> tuple[int, bytes, bytes]:
+    try:
+        algorithm, iterations_text, salt_text, digest_text = encoded.split("$", 3)
+        iterations = int(iterations_text)
+        if algorithm != "pbkdf2_sha256" or not 100_000 <= iterations <= 1_000_000:
+            raise ValueError
+        salt = base64.urlsafe_b64decode(salt_text + "=" * (-len(salt_text) % 4))
+        expected = base64.urlsafe_b64decode(digest_text + "=" * (-len(digest_text) % 4))
+        if len(salt) < 16 or len(expected) != 32:
+            raise ValueError
+        return iterations, salt, expected
+    except (ValueError, TypeError, base64.binascii.Error) as exc:
+        raise ValueError("Invalid PINGRELAY_PASSWORD_HASH; run ./ping-relay setup-login again") from exc
+
+
+def verify_dashboard_password(password: str, encoded: str) -> bool:
+    try:
+        iterations, salt, expected = _decode_dashboard_password_hash(encoded)
+    except ValueError:
+        return False
+    if not isinstance(password, str) or len(password) > 1024:
+        password = ""
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return hmac.compare_digest(actual, expected)
 
 
 class DashboardConfigurationError(RuntimeError):
@@ -299,6 +350,14 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     token = os.getenv("FTRACK_WEBHOOK_TOKEN", "").strip()
     if len(token) < 32:
         raise DashboardConfigurationError("Set FTRACK_WEBHOOK_TOKEN to a random value of at least 32 characters in .env")
+    dashboard_username = os.getenv("PINGRELAY_USERNAME", "").strip()
+    dashboard_password_hash = os.getenv("PINGRELAY_PASSWORD_HASH", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", dashboard_username):
+        raise DashboardConfigurationError("Configure PINGRELAY_USERNAME with ./ping-relay setup-login")
+    try:
+        _decode_dashboard_password_hash(dashboard_password_hash)
+    except ValueError as exc:
+        raise DashboardConfigurationError("Configure the dashboard username/password with ./ping-relay setup-login") from exc
 
     bind = str(settings.get("bind", "127.0.0.1"))
     port = int(settings.get("port", 8787))
@@ -316,26 +375,30 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     shared: dict[str, Any] = {
         "config": config,
         "last_request": 0.0,
+        "sessions": {},
+        "login_failures": {},
         "lock": threading.RLock(),
     }
     activity_path = _activity_path(root, config)
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.3"
+        server_version = "PingRelay/0.4"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
             # Do not log Authorization headers, request bodies, coordinates, or query strings.
             logger.info("Dashboard HTTP %s %s", self.command, urlsplit(self.path).path[:100])
 
-        def _reply(self, code: int, payload: dict[str, Any]) -> None:
+        def _reply(self, code: int, payload: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self._security_headers()
+            for header, value in (extra_headers or {}).items():
+                self.send_header(header, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -343,6 +406,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.send_header(
                 "Content-Security-Policy",
@@ -353,15 +418,118 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 "base-uri 'self'; frame-ancestors 'none'",
             )
 
-        def _authorized(self) -> bool:
+        def _bearer_authorized(self) -> bool:
             supplied = self.headers.get("Authorization", "")
             return hmac.compare_digest(supplied, "Bearer " + token)
 
+        def _session_token(self) -> str:
+            cookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+                morsel = cookie.get(_SESSION_COOKIE)
+                return morsel.value if morsel else ""
+            except Exception:
+                return ""
+
+        def _session_user(self) -> str | None:
+            raw = self._session_token()
+            if not raw:
+                return None
+            session_key = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            now = time.time()
+            with shared["lock"]:
+                session = shared["sessions"].get(session_key)
+                if not session:
+                    return None
+                if (now - session["last_seen"] > _SESSION_IDLE_SECONDS
+                        or now - session["created"] > _SESSION_MAX_SECONDS):
+                    shared["sessions"].pop(session_key, None)
+                    return None
+                session["last_seen"] = now
+                return str(session["username"])
+
+        def _same_origin(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin:
+                try:
+                    return urlsplit(origin).netloc.casefold() == self.headers.get("Host", "").casefold()
+                except ValueError:
+                    return False
+            return self.headers.get("Sec-Fetch-Site", "").casefold() != "cross-site"
+
         def _require_auth(self) -> bool:
-            if self._authorized():
+            if self._bearer_authorized():
+                return True
+            if self._session_user():
+                if self.command == "POST" and not self._same_origin():
+                    self._reply(403, {"ok": False, "error": "cross_origin_request_blocked"})
+                    return False
                 return True
             self._reply(401, {"ok": False, "error": "unauthorized"})
             return False
+
+        def _login(self) -> None:
+            if not self._same_origin():
+                self._reply(403, {"ok": False, "error": "cross_origin_request_blocked"})
+                return
+            try:
+                payload = self._read_json(maximum=4096)
+            except ValueError as exc:
+                self._reply(400, {"ok": False, "error": str(exc)})
+                return
+            if not isinstance(payload, dict):
+                self._reply(400, {"ok": False, "error": "invalid_credentials"})
+                return
+            username = payload.get("username", "")
+            password = payload.get("password", "")
+            if not isinstance(username, str) or not isinstance(password, str) or len(username) > 40 or len(password) > 1024:
+                self._reply(400, {"ok": False, "error": "invalid_credentials"})
+                return
+
+            client_ip = str(self.client_address[0])
+            now = time.time()
+            with shared["lock"]:
+                attempts = [stamp for stamp in shared["login_failures"].get(client_ip, []) if now - stamp < _LOGIN_WINDOW_SECONDS]
+                shared["login_failures"][client_ip] = attempts
+                if len(attempts) >= _LOGIN_MAX_FAILURES:
+                    retry_after = max(1, int(_LOGIN_WINDOW_SECONDS - (now - attempts[0])))
+                    self._reply(429, {"ok": False, "error": "too_many_attempts", "retry_after_seconds": retry_after},
+                                {"Retry-After": str(retry_after)})
+                    return
+
+                # Always perform the password derivation, even for an unknown username.
+                password_ok = verify_dashboard_password(password, dashboard_password_hash)
+                username_ok = hmac.compare_digest(username, dashboard_username)
+                if not (password_ok and username_ok):
+                    attempts.append(now)
+                    shared["login_failures"][client_ip] = attempts
+                    self._reply(401, {"ok": False, "error": "invalid_credentials"})
+                    return
+
+                shared["login_failures"].pop(client_ip, None)
+                for key, session in list(shared["sessions"].items()):
+                    if (now - session["last_seen"] > _SESSION_IDLE_SECONDS
+                            or now - session["created"] > _SESSION_MAX_SECONDS):
+                        shared["sessions"].pop(key, None)
+                raw_session = secrets.token_urlsafe(32)
+                session_key = hashlib.sha256(raw_session.encode("utf-8")).hexdigest()
+                shared["sessions"][session_key] = {"username": dashboard_username, "created": now, "last_seen": now}
+                while len(shared["sessions"]) > 64:
+                    oldest = min(shared["sessions"], key=lambda key: shared["sessions"][key]["last_seen"])
+                    shared["sessions"].pop(oldest, None)
+
+            cookie_value = f"{_SESSION_COOKIE}={raw_session}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_MAX_SECONDS}"
+            self._reply(200, {"ok": True, "username": dashboard_username, "expires_in": _SESSION_MAX_SECONDS},
+                        {"Set-Cookie": cookie_value})
+
+        def _logout(self) -> None:
+            raw = self._session_token()
+            if raw:
+                session_key = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                with shared["lock"]:
+                    shared["sessions"].pop(session_key, None)
+            self._reply(200, {"ok": True, "message": "logged_out"},
+                        {"Set-Cookie": f"{_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
 
         def _read_json(self, maximum: int = 8192) -> Any:
             try:
@@ -403,6 +571,10 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 filename, content_type = _ASSETS[request_path]
                 self._serve_file(static_root / filename, content_type)
                 return
+            if request_path == "/api/session":
+                username = self._session_user()
+                self._reply(200, {"ok": True, "authenticated": bool(username), "username": username})
+                return
             if request_path.startswith("/api/") and not self._require_auth():
                 return
             if request_path == "/api/status":
@@ -412,7 +584,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.3.0",
+                        "version": "0.4.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -436,6 +608,14 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
 
         def do_POST(self) -> None:
             request_path = urlsplit(self.path).path
+            if request_path == "/api/login":
+                self._login()
+                return
+            if request_path == "/api/logout":
+                if not self._require_auth():
+                    return
+                self._logout()
+                return
             if request_path not in {"/api/send", "/api/settings", "/api/refresh", legacy_send_path}:
                 self._reply(404, {"ok": False, "error": "not_found"})
                 return
@@ -502,7 +682,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.3.0",
+                    "version": "0.4.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -572,7 +752,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     server.daemon_threads = True
     logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
     print(f"PingRelay private dashboard listening on http://{bind}:{port}/")
-    print("API requires Authorization: Bearer <token>; /health remains public on the Tailscale interface.")
+    print("Dashboard login uses username/password sessions; bearer authentication remains available for API integrations.")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
