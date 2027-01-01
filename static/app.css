@@ -430,8 +430,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 :root[data-theme="dark"] .history-point.is-selected { background: rgba(69,119,211,.16); }
 .history-cursor-marker { filter: drop-shadow(0 2px 5px rgba(0,0,0,.28)); }
 .history-route-line {
-  stroke-dasharray: 1200; stroke-dashoffset: 1200;
-  animation: pr-route-reveal 850ms var(--pr-ease-emphasis) forwards;
+  animation: pr-route-fade 360ms var(--pr-ease-emphasis) both;
+}
+#sidebarToggle svg, .theme-tool svg {
+  transition: transform var(--pr-motion-base) var(--pr-ease-standard);
+}
+.app-shell {
+  transition: grid-template-columns var(--pr-motion-slow) var(--pr-ease-emphasis);
 }
 
 @keyframes pr-menu-enter {
@@ -447,7 +452,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   from { opacity: 0; transform: translate(-50%, 10px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
-@keyframes pr-route-reveal { to { stroke-dashoffset: 0; } }
+@keyframes pr-route-fade { from { opacity: 0; } to { opacity: .82; } }
 @keyframes pr-list-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
