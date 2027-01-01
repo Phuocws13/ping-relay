@@ -357,12 +357,11 @@ def _dashboard_settings_document(config: dict[str, Any]) -> dict[str, Any]:
     }
     per_tracker: dict[str, dict[str, Any]] = {}
     for entry in list_trackers(config, include_disabled=True):
-        scoped = tracker_config(config, entry["id"])
         per_tracker[entry["id"]] = {
-            "device_name": scoped["device"]["name"],
-            "max_age_minutes": int(scoped["location"].get("max_age_minutes", 360)),
-            "stale_policy": str(scoped["location"].get("stale_policy", "warn")),
-            "coordinate_precision": int(scoped["location"].get("coordinate_precision", 6)),
+            "device_name": entry["name"],
+            "max_age_minutes": int(entry.get("max_age_minutes", 360)),
+            "stale_policy": str(entry.get("stale_policy", "warn")),
+            "coordinate_precision": int(entry.get("coordinate_precision", 6)),
         }
     return {"shared": shared, "tracker_settings": per_tracker}
 
@@ -1342,6 +1341,9 @@ def run_dashboard(
                 with shared["lock"]:
                     current_config = copy.deepcopy(shared["config"])
                 requested_tracker = payload.get("tracker_id")
+                if requested_tracker is None and len(list_trackers(current_config, include_disabled=False)) > 1:
+                    self._reply(400, {"ok": False, "error": "tracker_id_required"})
+                    return
                 try:
                     selected = get_tracker(current_config, requested_tracker)
                     status_payload = _dashboard_status_payload(
