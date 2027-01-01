@@ -2,18 +2,29 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  // Remove bearer tokens saved by the older 0.3 browser login.
-  sessionStorage.removeItem("pingrelay_dashboard_token");
-  sessionStorage.removeItem("finetrack_dashboard_token");
+  function storageGet(storageName, key) {
+    try { return window[storageName].getItem(key); } catch { return null; }
+  }
+  function storageSet(storageName, key, value) {
+    try { window[storageName].setItem(key, value); } catch { /* Browser storage may be disabled. */ }
+  }
+  function storageRemove(storageName, key) {
+    try { window[storageName].removeItem(key); } catch { /* Browser storage may be disabled. */ }
+  }
+
+  // Remove obsolete bearer tokens saved by older browser releases.
+  storageRemove("sessionStorage", "pingrelay_dashboard_token");
+  storageRemove("sessionStorage", "finetrack_dashboard_token");
   const THEME_KEY = "pingrelay_theme";
   const SIDEBAR_KEY = "pingrelay_sidebar_collapsed";
   let authenticated = false;
-  let themePreference = localStorage.getItem(THEME_KEY) || "system";
+  let themePreference = storageGet("localStorage", THEME_KEY) || "system";
   let inactivityTimer = null;
   let configuredRefreshSeconds = null;
   let defaultMapZoom = 15;
   let currentStatus = null;
   let map = null;
+  let mapLibraryPromise = null;
   let marker = null;
   let lastMapReportAt = null;
   let lastMarkerState = null;
@@ -44,13 +55,49 @@
     const hadSession = authenticated;
     authenticated = false;
     clearTimeout(inactivityTimer);
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = null;
+    configuredRefreshSeconds = null;
     if (hadSession && notifyServer) {
       fetch("/api/logout", { method: "POST", credentials: "same-origin", cache: "no-store" }).catch(() => {});
     }
+
+    // Remove protected content and stop the map/polling when the dashboard is locked.
+    const shell = $("appShell");
+    shell.hidden = true;
+    shell.inert = true;
+    shell.setAttribute("aria-hidden", "true");
+    $("confirmOverlay").classList.add("hidden");
+    $("settingsOverlay").classList.add("hidden");
+    $("deviceName").textContent = "Private tracker";
+    $("deviceSubtitle").textContent = "Sign in to view tracker status";
+    $("recipientCount").textContent = "—";
+    $("locationHeadline").textContent = "Private dashboard is locked";
+    $("locationMessage").textContent = "Sign in to view the latest location report.";
+    $("coordinatesBox").hidden = true;
+    $("googleMapsLink").hidden = true;
+    $("mapBottomCard").hidden = true;
+    $("sendButton").disabled = true;
+    $("lastReported").textContent = "Not available";
+    $("reportAge").textContent = "—";
+    $("reportSource").textContent = "—";
+    $("lastChecked").textContent = "—";
+    $("activityList").innerHTML = '<div class="empty-activity">Sign in to view recent activity.</div>';
+    currentStatus = null;
+    lastMapReportAt = null;
+    lastMarkerState = null;
+    if (map) {
+      try { map.remove(); } catch { /* A partially initialized map may already be removed. */ }
+      map = null;
+    }
+    marker = null;
+
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
+    $("usernameInput").value = "";
     $("passwordInput").value = "";
     setConnection(false, "Dashboard locked");
+    window.setTimeout(() => $("usernameInput").focus(), 0);
   }
 
   async function api(path, options = {}) {
@@ -72,10 +119,33 @@
     return payload;
   }
 
+  function loadMapLibrary() {
+    if (window.L) return Promise.resolve(true);
+    if (mapLibraryPromise) return mapLibraryPromise;
+    mapLibraryPromise = new Promise((resolve) => {
+      const stylesheet = document.createElement("link");
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      stylesheet.integrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+      stylesheet.crossOrigin = "anonymous";
+      document.head.appendChild(stylesheet);
+
+      const script = document.createElement("script");
+      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      script.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+      script.crossOrigin = "anonymous";
+      script.onload = () => resolve(Boolean(window.L));
+      script.onerror = () => { mapLibraryPromise = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return mapLibraryPromise;
+  }
+
   function initMap() {
+    if (map || !authenticated) return;
     if (!window.L) {
       $("mapEmptyState").querySelector("strong").textContent = "Map library unavailable";
-      $("mapEmptyState").querySelector("span").textContent = "Check your internet connection. Your location details and Google Maps link remain available when a report is received.";
+      $("mapEmptyState").querySelector("span").textContent = "Check your internet connection. Location details and the Google Maps link remain available.";
       return;
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
@@ -180,7 +250,7 @@
       className: "custom-tracker-marker",
       html: '<div class="tracker-pin ' + (state === "stale" ? "stale" : "") + '"><span class="pin-pulse"></span></div>',
       iconSize: [40, 48],
-      iconAnchor: [20, 44]
+      iconAnchor: [20, 42]
     });
     if (!marker) {
       marker = L.marker(latLng, { icon, keyboard: true, title: "PingRelay last reported location" }).addTo(map);
@@ -291,6 +361,39 @@
     $("settingsOverlay").classList.remove("hidden");
   }
 
+  async function activateDashboard() {
+    authenticated = true;
+    try {
+      const [status, history] = await Promise.all([
+        api("/api/status"),
+        api("/api/history"),
+        loadMapLibrary()
+      ]);
+      if (!authenticated) return;
+
+      const shell = $("appShell");
+      shell.hidden = false;
+      shell.inert = false;
+      shell.removeAttribute("aria-hidden");
+      $("unlockOverlay").classList.add("hidden");
+
+      initMap();
+      renderStatus(status);
+      renderHistory(history.events);
+      setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
+      configureAutoRefresh(status.refresh_seconds || 30);
+      resetInactivityTimer();
+      window.setTimeout(() => { if (map) map.invalidateSize(); }, 120);
+    } catch (error) {
+      if (authenticated) {
+        authenticated = false;
+        fetch("/api/logout", { method: "POST", credentials: "same-origin", cache: "no-store" }).catch(() => {});
+      }
+      lockDashboard("Unable to load the private dashboard. Please sign in again.", false);
+      throw error;
+    }
+  }
+
   async function unlockWithCredentials(username, password) {
     const response = await fetch("/api/login", {
       method: "POST",
@@ -308,20 +411,14 @@
       error.status = response.status;
       throw error;
     }
-    authenticated = true;
     $("usernameInput").value = "";
     $("passwordInput").value = "";
-    $("unlockOverlay").classList.add("hidden");
-    const result = await api("/api/status");
-    renderStatus(result);
-    setConnection(true, `Pi online · ${result.smtp_ready ? "SMTP ready" : "SMTP needs setup"}`);
-    resetInactivityTimer();
-    await refreshDashboard(false);
+    await activateDashboard();
   }
 
   $("unlockForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = event.submitter;
+    const button = event.submitter || $("unlockForm").querySelector('button[type="submit"]');
     button.disabled = true;
     $("unlockError").textContent = "Signing in…";
     try {
@@ -434,7 +531,7 @@
 
   function applyTheme(preference, persist = true) {
     themePreference = ["light", "dark", "system"].includes(preference) ? preference : "system";
-    if (persist) localStorage.setItem(THEME_KEY, themePreference);
+    if (persist) storageSet("localStorage", THEME_KEY, themePreference);
     const resolved = themePreference === "system"
       ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
       : themePreference;
@@ -443,7 +540,10 @@
     if (meta) meta.content = resolved === "dark" ? "#111827" : "#f8fafc";
     const button = $("themeButton");
     if (button) {
-      button.title = `Switch to ${resolved === "dark" ? "light" : "dark"} mode`;
+      const sunIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
+      const moonIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>';
+      button.innerHTML = resolved === "dark" ? moonIcon : sunIcon;
+      button.title = resolved === "dark" ? "Dark mode is active. Switch to light mode" : "Light mode is active. Switch to dark mode";
       button.setAttribute("aria-label", button.title);
       button.setAttribute("aria-pressed", String(resolved === "dark"));
     }
@@ -456,7 +556,7 @@
     $("sidebarToggle").setAttribute("aria-expanded", String(!collapsed));
     $("sidebarToggle").title = collapsed ? "Expand details panel" : "Collapse details panel";
     $("sidebarToggle").setAttribute("aria-label", $("sidebarToggle").title);
-    if (persist) localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+    if (persist) storageSet("localStorage", SIDEBAR_KEY, collapsed ? "1" : "0");
     window.setTimeout(() => { if (map) map.invalidateSize(); }, 260);
   }
 
@@ -475,20 +575,25 @@
         lockDashboard();
         return;
       }
-      authenticated = true;
-      const result = await api("/api/status");
-      $("unlockOverlay").classList.add("hidden");
-      renderStatus(result);
-      setConnection(true, `Pi online · ${result.smtp_ready ? "SMTP ready" : "SMTP needs setup"}`);
-      resetInactivityTimer();
-      await refreshDashboard(false);
+      await activateDashboard();
     } catch {
-      lockDashboard("Your session is no longer valid. Sign in again.", false);
+      lockDashboard("Unable to verify your session. Sign in to continue.", false);
     }
   }
 
   $("themeButton").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
   $("themeInput").addEventListener("change", () => applyTheme($("themeInput").value));
+  $("togglePassword").addEventListener("click", () => {
+    const input = $("passwordInput");
+    const visible = input.type === "text";
+    input.type = visible ? "password" : "text";
+    $("togglePassword").setAttribute("aria-pressed", String(!visible));
+    $("togglePassword").setAttribute("aria-label", visible ? "Show password" : "Hide password");
+    $("togglePassword").innerHTML = visible
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A11 11 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 4.1M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1 0 1.9-.2 2.7-.5"/></svg>';
+    input.focus();
+  });
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
       if (themePreference === "system") applyTheme("system", false);
@@ -501,8 +606,8 @@
     document.addEventListener(eventName, resetInactivityTimer, { passive: true });
   }
 
-  initMap();
   applyTheme(themePreference, false);
-  setSidebarCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1", false);
+  setSidebarCollapsed(storageGet("localStorage", SIDEBAR_KEY) === "1", false);
+  $("usernameInput").focus();
   restoreSession();
 })();

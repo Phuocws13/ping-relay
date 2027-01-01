@@ -2,6 +2,16 @@
 
 All notable project changes are recorded here.
 
+## [0.5.0] - 2027-01-01
+
+- Replaced the overlay-on-dashboard login with a standalone, responsive login screen; protected dashboard markup starts hidden and inert.
+- Deferred Leaflet CSS/JavaScript and all OpenStreetMap tile requests until a valid dashboard session is confirmed.
+- Clear protected dashboard state from the page and stop polling/map activity when the dashboard is locked.
+- Reduced the unauthenticated session probe to a boolean and removed the dashboard username from its response.
+- Added a password visibility control, a theme-aware sun/moon indicator, consistent SVG alignment, and corrected the custom map marker anchor.
+- Improved mobile safe-area spacing, touch targets, and settings-dialog sizing; made browser preference storage failures non-fatal.
+
+
 ## [0.4.0] - 2027-01-01
 
 - Added browser-local light, dark, and system themes with smooth transitions and reduced-motion support.

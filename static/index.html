@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8fafc">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>PingRelay — Private location dashboard</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="/assets/app.css">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell" id="appShell">
+  <div class="app-shell" id="appShell" hidden inert aria-hidden="true">
     <aside class="sidebar">
       <header class="side-header">
         <a class="brand" href="/" aria-label="PingRelay home">
@@ -30,14 +29,14 @@
         <div class="section-kicker">TRACKER</div>
         <section class="device-card">
           <div class="device-icon"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="7"/><circle cx="12" cy="9" r="2.2"/><path d="M9 15h6"/></svg></div>
-          <div class="device-copy"><strong id="deviceName">UGREEN FineTrack Duo 2</strong><span id="deviceSubtitle">Waiting for first location report</span></div>
+          <div class="device-copy"><strong id="deviceName">Private tracker</strong><span id="deviceSubtitle">Sign in to view tracker status</span></div>
           <span class="status-dot status-idle" id="deviceDot" aria-label="No location"></span>
         </section>
 
         <section class="location-section">
           <div class="section-heading"><span>Last reported location</span><span class="freshness-pill neutral" id="freshnessPill">NO DATA</span></div>
-          <div class="location-address" id="locationHeadline">Awaiting your FineTrack</div>
-          <p class="muted-copy" id="locationMessage">PingRelay is online. It will show the latest report as soon as the location source provides one.</p>
+          <div class="location-address" id="locationHeadline">Private dashboard is locked</div>
+          <p class="muted-copy" id="locationMessage">Sign in to view the latest location report.</p>
           <div class="coordinates-box" id="coordinatesBox" hidden>
             <div><span class="micro-label">COORDINATES</span><strong id="coordinatesText">—</strong></div>
             <button class="mini-icon-button" id="copyCoordinates" title="Copy coordinates" aria-label="Copy coordinates"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
@@ -50,7 +49,7 @@
           <div class="detail-row"><span>Report age</span><strong id="reportAge">—</strong></div>
           <div class="detail-row"><span>Source</span><strong id="reportSource">—</strong></div>
           <div class="detail-row"><span>Last checked</span><strong id="lastChecked">—</strong></div>
-          <div class="detail-row"><span>Email recipients</span><strong id="recipientCount">2 configured</strong></div>
+          <div class="detail-row"><span>Email recipients</span><strong id="recipientCount">—</strong></div>
         </section>
 
         <button class="primary-action" id="sendButton" disabled>
@@ -69,7 +68,7 @@
         <div class="connection-status"><span class="status-dot status-online" id="serviceDot"></span><span id="serviceStatus">Connecting to Pi…</span></div>
         <div class="footer-actions">
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v0.4.0</span>
+          <span class="version-label">v0.5.0</span>
         </div>
       </footer>
     </aside>
@@ -90,22 +89,25 @@
     </main>
   </div>
 
-  <div class="overlay" id="unlockOverlay" role="dialog" aria-modal="true" aria-labelledby="unlockTitle">
-    <form class="dialog-card unlock-card" id="unlockForm">
-      <div class="dialog-brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span></div>
-      <div class="dialog-kicker">PINGRELAY · PRIVATE TAILSCALE DASHBOARD</div>
-      <h1 id="unlockTitle">Unlock PingRelay</h1>
-      <p>Sign in with the dashboard account configured locally on your Raspberry Pi.</p>
+  <div class="overlay auth-screen" id="unlockOverlay" role="dialog" aria-modal="true" aria-labelledby="unlockTitle">
+    <form class="dialog-card unlock-card auth-card" id="unlockForm" autocomplete="on">
+      <div class="dialog-brand"><span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span></div>
+      <div class="dialog-kicker">PRIVATE LOCATION DASHBOARD</div>
+      <h1 id="unlockTitle">Welcome back</h1>
+      <p>Sign in to securely access your PingRelay dashboard.</p>
+      <div class="auth-trust"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg><span>Private access · Authenticated session required</span></div>
       <label for="usernameInput">Username</label>
       <input id="usernameInput" type="text" maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       <label for="passwordInput">Password</label>
-      <input id="passwordInput" type="password" maxlength="1024" autocomplete="current-password" required>
-      <div class="form-error" id="unlockError" role="alert"></div>
-      <button class="primary-action dialog-submit" type="submit"><span><strong>Unlock dashboard</strong><small>Authenticate with your Raspberry Pi</small></span><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
-      <span class="dialog-footnote">Passwords are verified using a salted hash. Sessions are HttpOnly and expire automatically.</span>
+      <div class="password-field">
+        <input id="passwordInput" type="password" maxlength="1024" autocomplete="current-password" required>
+        <button class="password-toggle" id="togglePassword" type="button" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+      <div class="form-error" id="unlockError" role="alert" aria-live="polite"></div>
+      <button class="primary-action dialog-submit" type="submit"><span><strong>Sign in</strong><small>Unlock your private dashboard</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <span class="dialog-footnote">Your location, settings, and activity stay hidden until sign-in succeeds.</span>
     </form>
   </div>
-
   <div class="overlay hidden" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="dialog-card">
       <div class="dialog-icon blue"><svg viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2.5-7.5L3 11Z"/><path d="m10.5 13.5 5-5"/></svg></div>

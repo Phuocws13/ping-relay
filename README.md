@@ -4,12 +4,12 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 0.4.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 0.5.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
 - Responsive map-first dashboard for desktop and mobile, with a collapsible details panel.
-- Light, dark, and system-following themes with smooth transitions and reduced-motion-aware animations.
+- Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap tiles, marker, zoom controls, and a recenter control.
 - Google Maps coordinate links and copy-to-clipboard.
@@ -19,7 +19,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
-- Username/password dashboard login, salted PBKDF2-SHA256 password verification, expiring HttpOnly sessions, login throttling, and same-origin checks.
+- A standalone login-first screen: dashboard content is hidden and inert until authentication succeeds; username/password login uses salted PBKDF2-SHA256 verification, expiring HttpOnly sessions, login throttling, and same-origin checks.\n- Leaflet scripts, OpenStreetMap tiles, location data, settings, and activity are not requested or displayed until a valid session is confirmed.
 - Bearer-authenticated API access retained for existing integrations; public `/health` exposes only basic service health.
 - SMTP email with HTML and plain-text templates.
 - Activity feed records actions and timestamps, not coordinates or map links.
@@ -169,14 +169,14 @@ Use genuine coordinates and a timezone-aware report timestamp only. Do not use t
 - Browser sessions use an HttpOnly, SameSite=Strict cookie, expire after 30 minutes of inactivity or 12 hours maximum, and are invalidated when the service restarts. Failed logins are rate-limited.
 - Mutating browser requests are checked for same-origin; the API still accepts bearer tokens for existing trusted integrations.
 - Bind only to a Tailscale IP or loopback. Do not bind to `0.0.0.0` or forward the port from your router.
-- `/health` is unauthenticated and returns only basic service health. Dashboard data and controls under `/api/*` require a session or valid bearer token.
+- `/health` is unauthenticated and returns only basic service health. `/api/session` exposes only whether the browser has a valid session; dashboard data and controls under `/api/*` require a session or valid bearer token.\n- The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
 
-- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
+- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, and reduced public session metadata.\n- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
 - **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
 - **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.

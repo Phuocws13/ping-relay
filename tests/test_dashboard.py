@@ -200,5 +200,32 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(_read_activity(path)[0]["kind"], "success")
 
 
+
+class DashboardPrivacyMarkupTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.static = Path(__file__).resolve().parents[1] / "static"
+        cls.html = (cls.static / "index.html").read_text(encoding="utf-8")
+        cls.javascript = (cls.static / "app.js").read_text(encoding="utf-8")
+        cls.server = (Path(__file__).resolve().parents[1] / "finetrack_mailer" / "dashboard.py").read_text(encoding="utf-8")
+
+    def test_dashboard_shell_starts_hidden_and_inert(self):
+        self.assertIn('id="appShell" hidden inert aria-hidden="true"', self.html)
+        self.assertIn('id="unlockOverlay" class="overlay auth-screen"', self.html)
+        self.assertIn("Your location, settings, and activity stay hidden until sign-in succeeds.", self.html)
+        self.assertNotIn("2 configured", self.html)
+
+    def test_map_vendor_assets_are_loaded_only_after_authentication(self):
+        self.assertNotIn("unpkg.com", self.html)
+        self.assertIn("function loadMapLibrary()", self.javascript)
+        self.assertIn("loadMapLibrary()", self.javascript)
+        self.assertIn("if (map || !authenticated) return;", self.javascript)
+        self.assertNotIn("  initMap();\\n  applyTheme", self.javascript)
+
+    def test_public_session_probe_does_not_disclose_dashboard_username(self):
+        self.assertIn('"authenticated": bool(username)', self.server)
+        self.assertNotIn('"authenticated": bool(username), "username": username', self.server)
+
+
 if __name__ == "__main__":
     unittest.main()
