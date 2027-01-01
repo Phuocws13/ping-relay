@@ -485,6 +485,11 @@
 
   async function downloadHistoryExport(format) {
     if (!["csv", "gpx"].includes(format)) return;
+    if ($("historyFromInput").value !== historyAppliedFrom
+        || $("historyToInput").value !== historyAppliedTo) {
+      showToast("Apply the selected date range before exporting.", "error");
+      return;
+    }
     const button = format === "csv" ? $("exportHistoryCsv") : $("exportHistoryGpx");
     const originalText = button.textContent;
     button.disabled = true;
