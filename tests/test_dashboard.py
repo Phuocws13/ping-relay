@@ -59,6 +59,26 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(updated["email"]["recipients"], ["first@gmail.com", "second@gmail.com"])
         self.assertEqual(config["location"]["max_age_minutes"], 360, "update must not mutate original config")
 
+    def test_settings_update_accepts_device_timezone_and_map_preferences(self):
+        config = sample_config()
+        updated = _validate_settings_update(config, {
+            "device_name": "PingRelay test tracker",
+            "timezone": "Asia/Ho_Chi_Minh",
+            "map_zoom": 17,
+        })
+        self.assertEqual(updated["device"]["name"], "PingRelay test tracker")
+        self.assertEqual(updated["timezone"], "Asia/Ho_Chi_Minh")
+        self.assertEqual(updated["dashboard"]["map_zoom"], 17)
+        self.assertEqual(config["device"]["name"], "UGREEN FineTrack Duo 2")
+
+    def test_settings_rejects_unknown_timezone(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"timezone": "Mars/Olympus"})
+
+    def test_settings_rejects_invalid_map_zoom(self):
+        with self.assertRaises(ValueError):
+            _validate_settings_update(sample_config(), {"map_zoom": 25})
+
     def test_settings_rejects_invalid_age(self):
         with self.assertRaises(ValueError):
             _validate_settings_update(sample_config(), {"max_age_minutes": 0})
