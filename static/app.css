@@ -165,7 +165,7 @@ html,body,.sidebar,.side-footer,.device-card,.coordinates-box,.map-title-chip,.m
 :root[data-theme="dark"] .toast.success{background:#194c3a}
 @media(max-width:700px){
   .app-shell.sidebar-collapsed{display:flex}
-  .app-shell.sidebar-collapsed .sidebar{flex:0 0 58px;min-height:58px}
+  .app-shell.sidebar-collapsed .sidebar{flex:0 0 90px;min-height:90px}
   .app-shell.sidebar-collapsed .side-header{height:48px;min-height:48px;flex-basis:48px;flex-direction:row;justify-content:space-between;padding:0 12px}
   .app-shell.sidebar-collapsed .header-actions{flex-direction:row}
   .app-shell.sidebar-collapsed .side-footer{padding:5px 10px calc(5px + env(safe-area-inset-bottom))}
