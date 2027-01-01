@@ -341,6 +341,9 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertNotIn('id="recipientCount"', self.html)
         self.assertIn('<details class="activity-section activity-disclosure"', self.html)
         self.assertIn("Updates automatically", self.html)
+        self.assertNotIn("more-menu", self.css)
+        self.assertNotIn("action-menu", self.css)
+        self.assertNotIn("pr-menu-enter", self.css)
 
     def test_location_history_has_quick_date_ranges_in_device_timezone(self):
         for days in (1, 7, 14):
