@@ -97,6 +97,18 @@ sudo systemctl status ping-relay.service
 
 The older `./finetrack` launcher and `finetrack_mailer` Python package remain as compatibility names. New installations should use `./ping-relay` and `ping-relay.service`.
 
+An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
+
+```bash
+sudo cp systemd/ping-relay-send.service /etc/systemd/system/
+sudo cp systemd/ping-relay-send.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ping-relay-send.timer
+systemctl list-timers ping-relay-send.timer
+```
+
+The example timer is set for 07:00 in the Pi's local time. Review the unit and schedule before enabling it.
+
 ## Dashboard settings
 
 Open **Settings** in the dashboard to configure:
