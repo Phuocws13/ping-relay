@@ -506,6 +506,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('class="map-rail"', self.html)
         self.assertIn('id="mapSearchForm"', self.html)
         self.assertIn('id="mapSearchInput"', self.html)
+        self.assertIn('id="mapSubtitle"', self.html)
         self.assertIn('data-map-section="locationHistorySection"', self.html)
         self.assertIn('data-map-action="diagnostics"', self.html)
         self.assertIn('data-map-action="settings"', self.html)
