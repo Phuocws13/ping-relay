@@ -30,7 +30,7 @@ from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .findmy_readiness import get_findmy_readiness
 from .models import LocationError
-from .trackers import get_tracker, list_trackers, tracker_config, tracker_history_path
+from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, tracker_config, tracker_history_path
 from .history import (
     clear_location_history,
     export_location_history_csv,
@@ -181,11 +181,11 @@ def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
     if not config.get("dashboard", {}).get("history_enabled", False):
         return
     for entry in list_trackers(config, include_disabled=False):
+        current_path = tracker_history_path(root, config, entry["id"])
         scoped = tracker_config(config, entry["id"])
         status = _format_report(scoped, root, force_refresh=True)
         status["tracker_id"] = entry["id"]
         status["tracker_name"] = entry["name"]
-        current_path = tracker_history_path(root, config, entry["id"])
         _record_history_if_enabled(status, scoped, current_path, history_lock, logger)
 
 
@@ -296,6 +296,7 @@ def _dashboard_status_payload(
     tracker_results: list[dict[str, Any]] = []
     active_status: dict[str, Any] | None = None
     for entry in entries:
+        history_path = tracker_history_path(root, config, entry["id"])
         scoped = tracker_config(config, entry["id"])
         status = _format_report(
             scoped,
@@ -310,7 +311,6 @@ def _dashboard_status_payload(
             "enabled": True,
             "location": status,
         })
-        history_path = tracker_history_path(root, config, entry["id"])
         _record_history_if_enabled(
             status, scoped, history_path,
             shared["history_lock"] if shared is not None else threading.Lock(),
