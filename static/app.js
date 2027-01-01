@@ -820,6 +820,12 @@
     };
     try {
       await api("/api/settings", { method: "POST", body: JSON.stringify(payload) });
+      if (historyFilterRetention !== payload.history_retention_days) {
+        historyFilterInitialized = false;
+        historyFilterRetention = null;
+        historyAppliedFrom = "";
+        historyAppliedTo = "";
+      }
       $("settingsOverlay").classList.add("hidden");
       showToast("Settings saved", "success");
       await refreshDashboard(false);
