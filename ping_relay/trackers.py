@@ -82,9 +82,37 @@ def tracker_config(config: dict[str, Any], tracker_id: str | None = None) -> dic
     return scoped
 
 
+def ensure_tracker_storage_safe(root: Path, config: dict[str, Any], tracker_id: str | None = None) -> None:
+    """Reject symlinks that could redirect a secondary tracker's private files."""
+    entry = get_tracker(config, tracker_id)
+    if config.get("trackers") is None or entry["id"] == "default":
+        return
+
+    project_root = Path(root).expanduser().resolve()
+    tracker_root = project_root / "data" / "trackers" / entry["id"]
+    expected_paths = (
+        Path(entry["file"]),
+        Path("data") / "trackers" / entry["id"] / "location_history.jsonl",
+    )
+    for relative in expected_paths:
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("Tracker storage paths must remain inside the tracker's own directory")
+        current = project_root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("Tracker storage paths must not traverse symbolic links")
+        resolved = current.resolve(strict=False)
+        try:
+            resolved.relative_to(tracker_root.resolve(strict=False))
+        except ValueError as exc:
+            raise ValueError("Tracker storage paths must remain inside the tracker's own directory") from exc
+
+
 def tracker_history_path(root: Path, config: dict[str, Any], tracker_id: str | None = None) -> Path:
     """Resolve history while preserving the legacy default tracker's existing file."""
     entry = get_tracker(config, tracker_id)
+    ensure_tracker_storage_safe(root, config, entry["id"])
     dashboard = config.get("dashboard", {})
     if config.get("trackers") is None or entry["id"] == "default":
         raw = str(dashboard.get("location_history_file", "data/location_history.jsonl"))
