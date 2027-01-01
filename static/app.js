@@ -38,6 +38,7 @@
   function lockDashboard(message = "Enter the private access token to continue.") {
     token = "";
     sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(LEGACY_TOKEN_KEY);
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
     $("tokenInput").value = "";
@@ -304,6 +305,7 @@
     } catch (error) {
       token = "";
       sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(LEGACY_TOKEN_KEY);
       $("unlockError").textContent = error.message === "Unauthorized" ? "Token not accepted. Check the value and try again." : error.message;
     } finally {
       button.disabled = false;
