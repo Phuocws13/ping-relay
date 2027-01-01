@@ -584,7 +584,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('api(settingsRequestUrl())', self.javascript)
         self.assertIn(".tracker-switcher", self.css)
         self.assertIn(".tracker-color-1", self.css)
-        self.assertIn('"trackers": tracker_results' if False else '"trackers": tracker_results', self.server)
+        self.assertIn('"trackers": tracker_results', self.server)
         self.assertIn('tracker_history_path(root, current_config, selected["id"])', self.server)
         self.assertIn('if payload.get("tracker_id") is None and len(list_trackers', self.server)
 
