@@ -440,6 +440,7 @@
       ? "Showing latest " + entries.length.toLocaleString() + " of " + historyTotalCount.toLocaleString() + " matching reports"
       : historyTotalCount.toLocaleString() + " report(s) in this date range";
     $("historyRouteStats").textContent = entries.length > 30 ? summary + " · latest 30 listed below" : summary;
+    $("historyExportActions").hidden = entries.length === 0;
     $("historyPlayback").hidden = entries.length < 2;
     $("historyTimelineInput").disabled = entries.length < 2;
 
@@ -480,6 +481,57 @@
   async function reloadLocationHistory(fitBounds = false) {
     const data = await api(historyRequestUrl());
     renderLocationHistory(data, { fitBounds });
+  }
+
+  async function downloadHistoryExport(format) {
+    if (!["csv", "gpx"].includes(format)) return;
+    const button = format === "csv" ? $("exportHistoryCsv") : $("exportHistoryGpx");
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = "Preparing…";
+    try {
+      const params = new URLSearchParams();
+      params.set("format", format);
+      if (historyAppliedFrom) params.set("from", historyAppliedFrom);
+      if (historyAppliedTo) params.set("to", historyAppliedTo);
+      const response = await fetch("/api/location-history/export?" + params.toString(), {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (response.status === 401) {
+        lockDashboard("Your session expired. Sign in again.", false);
+        throw new Error("Your session expired. Sign in again.");
+      }
+      if (!response.ok) {
+        let message = "History export failed (" + response.status + ")";
+        try {
+          const payload = await response.json();
+          if (payload.error) message = payload.error;
+        } catch { /* The server may return a plain HTTP error. */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const nameMatch = disposition.match(/filename="([A-Za-z0-9._-]+)"/);
+      const filename = nameMatch ? nameMatch[1] : "pingrelay-history." + format;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      link.hidden = true;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      showToast(format.toUpperCase() + " history export prepared.", "success");
+    } catch (error) {
+      if (!String(error.message).includes("session expired")) {
+        showToast(error.message || "History export failed.", "error");
+      }
+    } finally {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
   }
 
   function toggleHistoryPlayback() {
@@ -728,6 +780,8 @@
     setHistoryCursor(Number($("historyTimelineInput").value), false);
   });
   $("historyPlayButton").addEventListener("click", toggleHistoryPlayback);
+  $("exportHistoryCsv").addEventListener("click", () => downloadHistoryExport("csv"));
+  $("exportHistoryGpx").addEventListener("click", () => downloadHistoryExport("gpx"));
   $("locationHistoryList").addEventListener("click", (event) => {
     const target = event.target.closest("[data-history-index]");
     if (!target) return;
