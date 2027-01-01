@@ -768,10 +768,11 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         "Location history exported (%s, %d report(s))",
                         export_format, total_count
                     )
-                    self._download(body, content_type, filename)
                 except (OSError, ValueError, OverflowError):
-                    logger.exception("Could not export private location history")
+                    logger.exception("Could not prepare private location history export")
                     self._reply(400, {"ok": False, "error": "location_history_export_failed"})
+                    return
+                self._download(body, content_type, filename)
                 return
 
             if request_path == "/api/location-history":
