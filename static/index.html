@@ -13,31 +13,6 @@
 </head>
 <body>
   <div class="app-shell" id="appShell" hidden inert aria-hidden="true">
-    <nav class="map-rail" aria-label="Main dashboard navigation">
-      <button class="rail-menu-button" id="mobilePanelButton" type="button" aria-label="Open navigation drawer" title="Open navigation drawer" aria-expanded="false" aria-controls="detailsPanel" aria-keyshortcuts="D">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-      </button>
-      <div class="rail-divider"></div>
-      <button class="rail-button is-active" type="button" data-map-section="trackerSection" aria-label="Tracker details" title="Tracker" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span>Tracker</span>
-      </button>
-      <button class="rail-button" type="button" data-map-section="locationHistorySection" aria-label="Location history" title="History" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>History</span>
-      </button>
-      <button class="rail-button" type="button" data-map-section="activityDisclosure" aria-label="Recent activity" title="Activity" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span>
-      </button>
-      <div class="rail-spacer"></div>
-      <button class="rail-button" type="button" data-map-action="diagnostics" aria-label="Diagnostics" title="Diagnostics">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg><span>Health</span>
-      </button>
-      <button class="rail-button" type="button" data-map-action="settings" aria-label="Settings" title="Settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg><span>Settings</span>
-      </button>
-      <button class="rail-button" type="button" data-map-action="lock" aria-label="Lock dashboard" title="Lock dashboard">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg><span>Lock</span>
-      </button>
-    </nav>
     <aside class="sidebar" id="detailsPanel">
       <header class="side-header">
         <a class="brand" href="/" aria-label="PingRelay home">
@@ -45,7 +20,7 @@
           <span><strong>PingRelay</strong><small>PRIVATE LOCATION HUB</small></span>
         </a>
         <div class="header-actions">
-          <button class="icon-button" id="sidebarToggle" title="Collapse details panel (D)" aria-label="Collapse details panel (D)" aria-expanded="true" aria-keyshortcuts="D"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+          <button class="icon-button" id="sidebarToggle" title="Close navigation drawer" aria-label="Close navigation drawer" aria-expanded="false" aria-keyshortcuts="D"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
           <button class="icon-button" id="lockButton" title="Lock dashboard" aria-label="Lock dashboard"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></button>
         </div>
       </header>
@@ -123,7 +98,7 @@
         <div class="footer-actions">
           <button class="footer-button" id="diagnosticsButton" type="button" aria-haspopup="dialog" aria-controls="diagnosticsOverlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="7"/><path d="M12 8v4l2.5 1.5"/></svg> Diagnostics</button>
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v1.4.0</span>
+          
         </div>
       </footer>
     </aside>
@@ -132,19 +107,19 @@
     <main class="map-panel">
       <div id="map" class="map-canvas" aria-label="Interactive tracker map"></div>
       <div class="map-topbar" role="region" aria-label="Map search and navigation">
-        <span id="mapSubtitle" hidden>Waiting for device data</span>
+        <button class="map-menu-toggle" id="mapMenuButton" type="button" aria-label="Open navigation drawer" title="Open navigation drawer" aria-expanded="false" aria-controls="detailsPanel" aria-keyshortcuts="D">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
         <form class="map-search" id="mapSearchForm" role="search" autocomplete="off">
           <span class="map-search-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
           <label class="visually-hidden" for="mapSearchInput">Search map coordinates</label>
-          <input id="mapSearchInput" name="coordinates" type="search" inputmode="decimal" placeholder="Search coordinates (latitude, longitude)" autocomplete="off" spellcheck="false">
+          <input id="mapSearchInput" name="coordinates" type="search" inputmode="decimal" placeholder="Search coordinates (lat, lng)" autocomplete="off" spellcheck="false">
           <button class="map-search-submit" id="mapSearchButton" type="submit" aria-label="Find coordinates on map" title="Find coordinates on map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
         </form>
-        <nav class="map-categories" aria-label="Dashboard sections">
+        <nav class="map-categories" aria-label="Quick navigation">
           <button type="button" class="map-category is-selected" data-map-section="trackerSection" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span>Tracker</span></button>
           <button type="button" class="map-category" data-map-section="locationHistorySection" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>History</span></button>
           <button type="button" class="map-category" data-map-section="activityDisclosure" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span></button>
-          <button type="button" class="map-category" data-map-action="diagnostics"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg><span>Diagnostics</span></button>
-          <button type="button" class="map-category" data-map-action="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg><span>Settings</span></button>
         </nav>
         <div class="map-toolbar" aria-label="Map controls">
           <button class="map-tool" id="locateButton" title="Center on tracker (L)" aria-label="Center on tracker (L)" aria-keyshortcuts="L" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>

@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.4.1] - 2027-01-01
+
+- Removed the redundant permanent left navigation rail and duplicate Tracker, History, Activity, Diagnostics, Settings, and Lock shortcuts.
+- Consolidated navigation into one menu button, three compact Tracker/History/Activity quick links, and the existing drawer-only Diagnostics and Settings actions.
+- Reclaimed horizontal map space on desktop and made the mobile topbar a compact menu/search/map-controls row with a separate horizontally scrollable shortcut row.
+- Removed the unused hidden map subtitle element and its JavaScript updates; location status remains available in the details drawer and map summary card.
+- Kept location search, map controls, authentication, tracker reporting, history, email, Diagnostics, Settings, and backup behavior unchanged.
+
+
 ## [1.4.0] - 2027-01-01
 
 - Reworked the dashboard into a full-viewport, Google Maps-inspired workspace with a compact left navigation rail and an animated, dimmed-background details drawer.

@@ -16,7 +16,6 @@
   storageRemove("sessionStorage", "pingrelay_dashboard_token");
   storageRemove("sessionStorage", "finetrack_dashboard_token");
   const THEME_KEY = "pingrelay_theme";
-  const SIDEBAR_KEY = "pingrelay_sidebar_collapsed";
   let authenticated = false;
   let themePreference = storageGet("localStorage", THEME_KEY) || "system";
   let inactivityTimer = null;
@@ -254,7 +253,6 @@
       $("sendButtonSub").textContent = location.can_send
         ? (location.state === "stale" ? "Send with a stale-location warning" : `Send to ${data.recipient_count} recipient(s)`)
         : (location.blocked_reason || "Sending is blocked by settings");
-      $("mapSubtitle").textContent = report.last_reported_display;
       updateMapMarker(report, location.state);
     } else {
       $("locationHeadline").textContent = location.state === "unavailable"
@@ -282,7 +280,6 @@
       $("sendButtonSub").textContent = location.state === "unavailable"
         ? "Unavailable until the source recovers"
         : "Waiting for a real location";
-      $("mapSubtitle").textContent = location.state === "unavailable" ? "Location source unavailable" : "Waiting for device data";
       $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
       if (marker && map) { map.removeLayer(marker); marker = null; }
       lastMapReportAt = null;
@@ -983,9 +980,6 @@
   document.querySelectorAll("[data-map-section]").forEach((button) => {
     button.addEventListener("click", () => focusDetailsSection(button.dataset.mapSection));
   });
-  document.querySelectorAll("[data-map-action]").forEach((button) => {
-    button.addEventListener("click", () => triggerMapAction(button.dataset.mapAction));
-  });
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   const historyPresetButtons = Array.from(document.querySelectorAll("[data-history-days]"));
@@ -1183,9 +1177,8 @@
   function setDrawerOpen(open, returnFocus = true) {
     const shell = $("appShell");
     const sidebar = shell.querySelector(".sidebar");
-    const menuButton = $("mobilePanelButton");
+    const menuButton = $("mapMenuButton");
     shell.classList.toggle("drawer-open", open);
-    shell.classList.toggle("mobile-panel-open", open);
     $("sidebarBackdrop").hidden = !open;
     sidebar.inert = !open;
     sidebar.setAttribute("aria-hidden", String(!open));
@@ -1200,21 +1193,14 @@
     window.setTimeout(() => { if (map) map.invalidateSize(); }, 300);
   }
 
-  function setMobilePanelOpen(open) {
-    setDrawerOpen(open);
-  }
-
-  function setSidebarCollapsed(collapsed, persist = true) {
-    setDrawerOpen(!collapsed);
-  }
-
   function focusDetailsSection(sectionId) {
     const target = $(sectionId);
     if (!target) return;
     if (target.hidden) {
       if (sectionId === "locationHistorySection") {
         showToast("Location history is disabled. Enable it in Settings to collect reports.");
-        triggerMapAction("settings");
+        $("settingsButton").click();
+        setDrawerOpen(false, false);
       }
       return;
     }
@@ -1227,13 +1213,6 @@
       button.setAttribute("aria-pressed", String(selected));
     });
     window.setTimeout(() => target.scrollIntoView({behavior:"smooth",block:"start"}),170);
-  }
-
-  function triggerMapAction(action) {
-    if (action === "diagnostics") $("diagnosticsButton").click();
-    else if (action === "settings") $("settingsButton").click();
-    else if (action === "lock") $("lockButton").click();
-    setDrawerOpen(false, false);
   }
 
   function resetInactivityTimer() {
@@ -1276,7 +1255,7 @@
     });
   }
   $("sidebarToggle").addEventListener("click", () => setDrawerOpen(false));
-  $("mobilePanelButton").addEventListener("click", () => {
+  $("mapMenuButton").addEventListener("click", () => {
     setDrawerOpen(!$("appShell").classList.contains("drawer-open"));
   });
   $("sidebarBackdrop").addEventListener("click", () => setDrawerOpen(false));
