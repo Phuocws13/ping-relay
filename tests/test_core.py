@@ -195,9 +195,10 @@ class CoreTests(unittest.TestCase):
             "recorded_at": "2027-01-01T00:00:01+00:00",
             "source": "@SUM(1,1)",
         }
-        rows = export_location_history_csv([entry]).splitlines()
-        self.assertTrue(rows[1].startswith("'=HYPERLINK"))
-        self.assertIn(",'@SUM(1,1),", rows[1])
+        import csv
+        rows = list(csv.DictReader(io.StringIO(export_location_history_csv([entry]))))
+        self.assertEqual(rows[0]["device_name"], "'=HYPERLINK(1)")
+        self.assertEqual(rows[0]["source"], "'@SUM(1,1)")
 
     def test_location_history_query_rejects_naive_and_reversed_bounds(self):
         with tempfile.TemporaryDirectory() as temp:
