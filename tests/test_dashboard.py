@@ -20,6 +20,7 @@ from finetrack_mailer.dashboard import (
     _validate_settings_update,
     hash_dashboard_password,
     verify_dashboard_password,
+    _history_date_window,
 )
 
 
@@ -163,6 +164,23 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(result["state"], "test")
             self.assertFalse(result["can_send"])
             self.assertTrue(result["report"]["is_test"])
+
+    def test_history_date_window_uses_configured_timezone_and_inclusive_end(self):
+        zone = ZoneInfo("Asia/Ho_Chi_Minh")
+        start_day, end_day, start_time, end_time = _history_date_window(
+            {"from": ["2027-01-01"], "to": ["2027-01-02"]}, zone, 7
+        )
+        self.assertEqual(start_day.isoformat(), "2027-01-01")
+        self.assertEqual(end_day.isoformat(), "2027-01-02")
+        self.assertEqual(start_time.isoformat(), "2027-01-01T00:00:00+07:00")
+        self.assertEqual(end_time.isoformat(), "2027-01-03T00:00:00+07:00")
+
+    def test_history_date_window_rejects_reversed_dates(self):
+        with self.assertRaises(ValueError):
+            _history_date_window(
+                {"from": ["2027-01-03"], "to": ["2027-01-02"]},
+                ZoneInfo("Asia/Ho_Chi_Minh"), 7,
+            )
 
     def test_settings_rejects_unknown_timezone(self):
         with self.assertRaises(ValueError):
