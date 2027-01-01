@@ -720,7 +720,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
                         if end_day else None
                     )
-                except ValueError:
+                except (ValueError, OverflowError):
                     self._reply(400, {"ok": False, "error": "invalid_history_date_range"})
                     return
                 try:
