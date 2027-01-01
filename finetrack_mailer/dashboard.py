@@ -13,18 +13,18 @@ import secrets
 import threading
 import time
 from http.cookies import SimpleCookie
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from email.utils import parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .models import LocationError
-from .history import clear_location_history, read_location_history, record_location_report
+from .history import clear_location_history, query_location_history, record_location_report
 
 
 
@@ -466,7 +466,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.7"
+        server_version = "PingRelay/0.8"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -680,7 +680,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.7.0",
+                        "version": "0.8.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -698,19 +698,52 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 return
             if request_path == "/api/location-history":
                 with shared["lock"]:
-                    current_config = shared["config"]
+                    current_config = copy.deepcopy(shared["config"])
                 dashboard_settings = current_config.get("dashboard", {})
                 enabled = bool(dashboard_settings.get("history_enabled", False))
                 retention = int(dashboard_settings.get("history_retention_days", 7))
+                refresh_seconds = int(dashboard_settings.get("refresh_seconds", 30))
+                zone = ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                start_text = query.get("from", [""])[0].strip()
+                end_text = query.get("to", [""])[0].strip()
                 try:
-                    entries = read_location_history(location_history_path, retention)
+                    start_day = date.fromisoformat(start_text) if start_text else None
+                    end_day = date.fromisoformat(end_text) if end_text else None
+                    if start_day and end_day and start_day > end_day:
+                        raise ValueError("History start date must not be after its end date")
+                    start_time = (
+                        datetime.combine(start_day, datetime.min.time(), tzinfo=zone)
+                        if start_day else None
+                    )
+                    end_time = (
+                        datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+                        if end_day else None
+                    )
+                except ValueError:
+                    self._reply(400, {"ok": False, "error": "invalid_history_date_range"})
+                    return
+                try:
+                    entries, total_count = query_location_history(
+                        location_history_path, retention, start_time, end_time, limit=1500
+                    )
                     for entry in entries:
                         entry["coordinates"] = f"{float(entry['latitude']):.6f}, {float(entry['longitude']):.6f}"
                         entry["map_url"] = google_maps_url(float(entry["latitude"]), float(entry["longitude"]), 6)
                         entry["reported_display"] = datetime.fromisoformat(entry["last_reported_at"]).astimezone(
-                            ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                            zone
                         ).strftime("%d %b %Y, %H:%M:%S %Z")
-                    self._reply(200, {"ok": True, "enabled": enabled, "retention_days": retention, "entries": entries})
+                    self._reply(200, {
+                        "ok": True,
+                        "enabled": enabled,
+                        "retention_days": retention,
+                        "refresh_seconds": refresh_seconds,
+                        "from": start_text or None,
+                        "to": end_text or None,
+                        "entries": entries,
+                        "total_count": total_count,
+                        "truncated": total_count > len(entries),
+                    })
                 except (OSError, ValueError):
                     logger.exception("Could not read private location history")
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
@@ -811,7 +844,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.7.0",
+                    "version": "0.8.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
