@@ -10,7 +10,7 @@ from finetrack_mailer.email_service import build_message, google_maps_url, send_
 from finetrack_mailer.location import StaleLocationError, validate_freshness
 from finetrack_mailer.models import LocationError, LocationReport
 from finetrack_mailer.providers.json_file import JsonFileProvider, write_location_file
-from finetrack_mailer.history import clear_location_history, read_location_history, record_location_report
+from finetrack_mailer.history import clear_location_history, query_location_history, read_location_history, record_location_report
 
 
 BASE = Path(__file__).resolve().parents[1]
@@ -118,6 +118,44 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(record_location_report(path, report, 7, now), 1)
             self.assertEqual(len(read_location_history(path, 7, now=now)), 1)
             self.assertEqual(len(read_location_history(path, 1, now=now + timedelta(days=2))), 0)
+
+    def test_location_history_query_filters_dates_and_orders_points(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            now = datetime(2027, 1, 5, tzinfo=timezone.utc)
+            reports = [
+                ("2027-01-03T10:00:00+00:00", 10.3, 106.3),
+                ("2027-01-01T10:00:00+00:00", 10.1, 106.1),
+                ("2027-01-02T10:00:00+00:00", 10.2, 106.2),
+            ]
+            for timestamp, latitude, longitude in reports:
+                record_location_report(path, {
+                    "device_name": "Tracker", "latitude": latitude, "longitude": longitude,
+                    "last_reported_at": timestamp, "source": "fixture",
+                }, now=now)
+            start = datetime(2027, 1, 2, tzinfo=timezone.utc)
+            end = datetime(2027, 1, 4, tzinfo=timezone.utc)
+            entries, total = query_location_history(
+                path, start_time=start, end_time=end, limit=50, now=now
+            )
+            self.assertEqual(total, 2)
+            self.assertEqual([item["longitude"] for item in entries], [106.2, 106.3])
+
+    def test_location_history_query_rejects_naive_and_reversed_bounds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            with self.assertRaises(ValueError):
+                query_location_history(
+                    path,
+                    start_time=datetime(2027, 1, 2),
+                    end_time=datetime(2027, 1, 3, tzinfo=timezone.utc),
+                )
+            with self.assertRaises(ValueError):
+                query_location_history(
+                    path,
+                    start_time=datetime(2027, 1, 3, tzinfo=timezone.utc),
+                    end_time=datetime(2027, 1, 2, tzinfo=timezone.utc),
+                )
 
     def test_location_history_ignores_test_data_and_can_be_cleared(self):
         with tempfile.TemporaryDirectory() as temp:
