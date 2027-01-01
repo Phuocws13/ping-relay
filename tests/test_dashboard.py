@@ -520,6 +520,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_map_workspace_uses_a_slide_in_details_drawer(self):
         self.assertIn("function setDrawerOpen", self.javascript)
+        self.assertIn("setDrawerOpen(false, false);", self.javascript)
+        self.assertIn('triggerMapAction("settings")', self.javascript)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
         self.assertIn(".app-shell.drawer-open .sidebar", self.css)
         self.assertIn(".map-categories", self.css)
