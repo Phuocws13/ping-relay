@@ -77,33 +77,32 @@ def _publish_without_overwrite(temporary: Path, target: Path) -> None:
         raise BackupError("Output file appeared during processing; refusing to overwrite it")
     try:
         os.link(temporary, target)
-        target.chmod(0o600)
-        return
     except FileExistsError as exc:
         raise BackupError("Output file already exists; refusing to overwrite it") from exc
     except OSError:
         # Some external filesystems do not support hard links. Fall back to an
-        # exclusive create; the bytes being copied are already age-encrypted or
-        # are a verified archive, and a partial file is removed on any failure.
-        descriptor = None
+        # exclusive create. On failure, always remove the partial destination.
         try:
             descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError as exc:
+            raise BackupError("Output file already exists; refusing to overwrite it") from exc
+        try:
             with os.fdopen(descriptor, "wb") as destination:
-                descriptor = None
                 with temporary.open("rb") as source:
                     shutil.copyfileobj(source, destination, length=1024 * 1024)
                 destination.flush()
                 os.fsync(destination.fileno())
             target.chmod(0o600)
-        except FileExistsError as exc:
-            raise BackupError("Output file already exists; refusing to overwrite it") from exc
         except OSError as exc:
+            target.unlink(missing_ok=True)
             raise BackupError(f"Could not publish the output file safely: {exc}") from exc
-        finally:
-            if descriptor is not None:
-                os.close(descriptor)
-            if target.exists() and target.stat().st_size == 0:
-                target.unlink(missing_ok=True)
+        return
+
+    try:
+        target.chmod(0o600)
+    except OSError as exc:
+        target.unlink(missing_ok=True)
+        raise BackupError(f"Could not set private output permissions: {exc}") from exc
 
 
 def _temporary_output(parent: Path):
