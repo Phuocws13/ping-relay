@@ -1267,6 +1267,10 @@
     $("sidebarBackdrop").hidden = !open;
     sidebar.inert = !open;
     sidebar.setAttribute("aria-hidden", String(!open));
+    const peek = $("mobileSheetPeek");
+    peek.inert = open;
+    peek.setAttribute("aria-hidden", String(open));
+    peek.setAttribute("aria-expanded", String(open));
     const label = open ? "Close navigation drawer" : "Open navigation drawer";
     menuButton.setAttribute("aria-expanded", String(open));
     menuButton.setAttribute("aria-label", label);
@@ -1390,12 +1394,15 @@
   }
 
   applyTheme(themePreference, false);
-  function syncResponsivePanel() {
-    $("appShell").classList.remove("sidebar-collapsed");
-    setDrawerOpen(false, false);
+  function syncResponsivePanel(initial = false) {
+    if (initial) {
+      $("appShell").classList.remove("sidebar-collapsed");
+      setDrawerOpen(false, false);
+    }
+    window.setTimeout(() => { if (map) map.invalidateSize(); }, 100);
   }
-  syncResponsivePanel();
-  window.addEventListener("resize", syncResponsivePanel, { passive: true });
+  syncResponsivePanel(true);
+  window.addEventListener("resize", () => syncResponsivePanel(false), { passive: true });
   $("usernameInput").focus();
   restoreSession();
 })();
