@@ -4,11 +4,13 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 0.3.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 0.4.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
-- Responsive map-first dashboard for desktop and mobile.
+- Responsive map-first dashboard for desktop and mobile, with a collapsible details panel.
+- Light, dark, and system-following themes with smooth transitions and reduced-motion-aware animations.
+- Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap tiles, marker, zoom controls, and a recenter control.
 - Google Maps coordinate links and copy-to-clipboard.
 - Automatic authenticated dashboard polling with configurable 10–600 second interval.
@@ -17,7 +19,8 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
-- Authenticated dashboard APIs and email trigger; public `/health` exposes only basic service health.
+- Username/password dashboard login, salted PBKDF2-SHA256 password verification, expiring HttpOnly sessions, login throttling, and same-origin checks.
+- Bearer-authenticated API access retained for existing integrations; public `/health` exposes only basic service health.
 - SMTP email with HTML and plain-text templates.
 - Activity feed records actions and timestamps, not coordinates or map links.
 - CLI maintenance commands and a systemd service template.
@@ -59,7 +62,7 @@ mkdir -p data logs
 chmod 700 data logs
 ```
 
-Edit `config.json` with the sender, recipient list, SMTP settings, and the Raspberry Pi's Tailscale IP in `webhook.bind`. Put the SMTP App Password and dashboard token in `.env`; do not commit these values.
+Edit `config.json` with the sender, recipient list, SMTP settings, and the Raspberry Pi's Tailscale IP in `webhook.bind`. Keep every secret in the private `.env` file; never commit it.
 
 Generate a dashboard token with:
 
@@ -68,6 +71,15 @@ Generate a dashboard token with:
 ```
 
 Set the generated value as `FTRACK_WEBHOOK_TOKEN` in `.env`. That environment variable name is retained for compatibility with earlier FineTrack Mailer installations. For Gmail, use an App Password where supported, not the normal account password.
+
+Set up the dashboard account. This prompts for a username and password without echoing the password, then writes only a salted PBKDF2-SHA256 hash into `.env`:
+
+```bash
+./ping-relay setup-login
+chmod 600 .env
+```
+
+Keep the existing `FTRACK_WEBHOOK_TOKEN` for compatibility with bearer-authenticated API clients. The browser dashboard now signs in with the username/password above; it no longer stores the API token in browser storage.
 
 Validate the setup and run tests:
 
@@ -82,7 +94,7 @@ Run the dashboard manually for initial testing:
 ./ping-relay serve
 ```
 
-Open `http://PI-TAILSCALE-IP:8787/` from a device on the same tailnet and unlock PingRelay using the bearer token.
+Open `http://PI-TAILSCALE-IP:8787/` from a device on the same tailnet and sign in with your dashboard username and password.
 
 ### systemd service
 
@@ -153,14 +165,18 @@ Use genuine coordinates and a timezone-aware report timestamp only. Do not use t
 ## Security and privacy
 
 - Keep `.env`, `config.json`, live location data, dashboard settings, activity data, and logs out of Git.
-- Keep the bearer token private. Anyone with tailnet access and the token can use the dashboard and API.
+- Keep the API bearer token, password hash, SMTP secret, and all local state private. Dashboard passwords are verified with PBKDF2-SHA256 and a unique random salt; plaintext passwords are never written to disk.
+- Browser sessions use an HttpOnly, SameSite=Strict cookie, expire after 30 minutes of inactivity or 12 hours maximum, and are invalidated when the service restarts. Failed logins are rate-limited.
+- Mutating browser requests are checked for same-origin; the API still accepts bearer tokens for existing trusted integrations.
 - Bind only to a Tailscale IP or loopback. Do not bind to `0.0.0.0` or forward the port from your router.
-- `/health` is unauthenticated and returns only basic service health. All `/api/*` and email trigger routes require bearer authentication.
+- `/health` is unauthenticated and returns only basic service health. Dashboard data and controls under `/api/*` require a session or valid bearer token.
+- The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
 
+- **0.4.0** — Dark/light/system themes, collapsible details panel, animated dialogs, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
 - **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
 - **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.
