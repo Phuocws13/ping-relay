@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.3.0] - 2027-01-01
+
+- Added a scheduled backup worker that creates a verified snapshot when the latest verified archive is older than the configured interval; defaults are 24 hours and 7 retained archives.
+- Added compressed backups of the active JSON configuration, `.env`, and regular files under `data/`, excluding logs, temporary files, backups, Git metadata, and the virtual environment.
+- Added a manifest with SHA-256 checksums, strict archive-path and entry-type validation, owner-only backup permissions, and archive verification before restore.
+- Added `backup`, `backup-list`, `backup-verify`, and confirmed `backup-restore` CLI commands. Restore makes a pre-restore safety snapshot, atomically replaces archived files, and leaves files absent from the archive untouched.
+- Added backup scheduler and backup health details to authenticated diagnostics; documented that local snapshots are not encrypted or an off-device disaster-recovery copy.
+
 ## [1.2.1] - 2027-01-01
 
 - Fixed the diagnostics `NameError` by importing the shared `resolve_project_path()` helper used to inspect the configured provider and log paths.

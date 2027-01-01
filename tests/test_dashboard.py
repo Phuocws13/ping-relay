@@ -3,14 +3,17 @@ from __future__ import annotations
 import json
 import logging
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ping_relay.history import read_location_history
+from ping_relay.backups import create_backup
 from ping_relay.dashboard import (
     _append_activity,
+    _backup_collection_worker,
     _collect_history_once,
     _format_report,
     _load_dashboard_settings,
@@ -352,6 +355,67 @@ class DashboardTests(unittest.TestCase):
             self.assertNotIn("latitude", content)
             self.assertNotIn("longitude", content)
             self.assertEqual(_read_activity(path)[0]["kind"], "success")
+
+
+    def test_diagnostics_reports_backup_health_without_exposing_backup_contents(self):
+        import time
+        from ping_relay.dashboard import _diagnostics_snapshot
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            (root / "logs").mkdir()
+            config_file = root / "config.json"
+            config_file.write_text(json.dumps(sample_config()), encoding="utf-8")
+            (root / ".env").write_text("SMTP_PASSWORD=private-test-value\n", encoding="utf-8")
+            create_backup(root, config_file=config_file)
+            config = sample_config()
+            config["backup"] = {
+                "enabled": True, "interval_hours": 24,
+                "retention_count": 7, "directory": "backups",
+            }
+            result = _diagnostics_snapshot(
+                config, root,
+                service_started_at="2027-01-01T10:00:00+07:00",
+                service_started_monotonic=time.monotonic(),
+                last_provider_check=None,
+                last_email_attempt=None,
+                history_worker_running=False,
+                backup_worker_running=True,
+            )
+        self.assertEqual(result["backups"]["state"], "snapshot_present")
+        self.assertEqual(result["backups"]["count"], 1)
+        self.assertEqual(result["backups"]["directory"], "backups")
+        serialized = json.dumps(result)
+        self.assertNotIn("private-test-value", serialized)
+        self.assertNotIn("latitude", serialized)
+        self.assertNotIn("longitude", serialized)
+
+    def test_backup_worker_creates_initial_verified_snapshot(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data").mkdir()
+            config_file = root / "config.json"
+            config_file.write_text(json.dumps(sample_config()), encoding="utf-8")
+            config = sample_config()
+            config["backup"] = {
+                "enabled": True, "interval_hours": 24,
+                "retention_count": 7, "directory": "backups",
+            }
+            stop_event = threading.Event()
+            shared = {"lock": threading.RLock(), "config": config}
+
+            def fake_create_backup(*args, **kwargs):
+                stop_event.set()
+                return {"file": "pingrelay-backup-test.tar.gz", "file_count": 2}
+
+            with patch("ping_relay.dashboard.create_backup", side_effect=fake_create_backup) as create:
+                _backup_collection_worker(
+                    shared, root, config_file, logging.getLogger("backup-test"), stop_event
+                )
+            create.assert_called_once()
 
 
 

@@ -98,7 +98,7 @@
         <div class="footer-actions">
           <button class="footer-button" id="diagnosticsButton" type="button" aria-haspopup="dialog" aria-controls="diagnosticsOverlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="7"/><path d="M12 8v4l2.5 1.5"/></svg> Diagnostics</button>
           <button class="footer-button" id="settingsButton"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg> Settings</button>
-          <span class="version-label">v1.2.0</span>
+          <span class="version-label">v1.3.0</span>
         </div>
       </footer>
     </aside>
@@ -167,7 +167,7 @@
         <div class="diagnostics-grid" id="diagnosticsGrid">
           <div class="diagnostics-loading">Diagnostics have not been loaded.</div>
         </div>
-        <p class="diagnostics-note">These checks describe PingRelay's local process and configuration. SMTP connectivity is not probed until an email is sent, and Tailscale daemon connectivity is not queried. This panel does not display location coordinates or credentials.</p>
+        <p class="diagnostics-note">These checks describe PingRelay's local process and configuration. SMTP connectivity is not probed until an email is sent, and Tailscale daemon connectivity is not queried. This panel does not display location coordinates or credentials. Backups are stored locally with owner-only permissions, but are not encrypted or copied off this Pi.</p>
       </div>
       <div class="dialog-actions diagnostics-actions"><button type="button" class="secondary-button" id="diagnosticsDone">Done</button></div>
     </section>

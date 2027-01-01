@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 from http.cookies import SimpleCookie
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import __version__
 from .config import resolve_project_path
+from .backups import BackupError, create_backup, list_backups, resolve_backup_directory, verify_backup
 
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
@@ -454,6 +455,56 @@ def _history_date_window(
 
 
 
+def _backup_collection_worker(
+    shared: dict[str, Any],
+    root: Path,
+    config_file: Path,
+    logger: logging.Logger,
+    stop_event: threading.Event,
+) -> None:
+    """Create a verified backup on startup when due, then at the configured interval."""
+    while not stop_event.is_set():
+        with shared["lock"]:
+            current_config = copy.deepcopy(shared["config"])
+        settings = current_config.get("backup", {})
+        enabled = bool(settings.get("enabled", True))
+        interval_hours = max(1, min(168, int(settings.get("interval_hours", 24))))
+        wait_seconds = interval_hours * 3600
+        if enabled:
+            try:
+                directory = resolve_backup_directory(root, settings)
+                existing = list_backups(directory)
+                due = not existing
+                if existing:
+                    try:
+                        latest = verify_backup(directory / existing[0]["file"])
+                    except BackupError:
+                        due = True
+                    else:
+                        created = datetime.fromisoformat(latest["created_at"])
+                        due = (
+                            latest.get("purpose", "backup") != "backup"
+                            or (datetime.now(timezone.utc) - created.astimezone(timezone.utc)).total_seconds() >= wait_seconds
+                        )
+                if due:
+                    result = create_backup(
+                        root,
+                        config_file=config_file,
+                        backup_dir=directory,
+                        app_version=__version__,
+                        retention_count=int(settings.get("retention_count", 7)),
+                    )
+                    logger.info(
+                        "Automatic PingRelay backup created and verified (%s, %d file(s))",
+                        result["file"], result["file_count"],
+                    )
+            except Exception:
+                logger.exception("Automatic PingRelay backup failed; the service will continue")
+                wait_seconds = min(wait_seconds, 15 * 60)
+        if stop_event.wait(timeout=wait_seconds):
+            break
+
+
 def _directory_access_state(path: Path) -> str:
     try:
         if not path.exists():
@@ -496,6 +547,7 @@ def _diagnostics_snapshot(
     last_provider_check: dict[str, Any] | None,
     last_email_attempt: dict[str, Any] | None,
     history_worker_running: bool,
+    backup_worker_running: bool = False,
 ) -> dict[str, Any]:
     """Build authenticated local diagnostics; never include coordinates or secrets."""
     now = datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh"))))
@@ -590,6 +642,26 @@ def _diagnostics_snapshot(
         else "worker_stopped" if history_enabled
         else "disabled"
     )
+
+    backup_settings = config.get("backup", {})
+    backup_enabled = bool(backup_settings.get("enabled", True))
+    backup_directory_name = str(backup_settings.get("directory", "backups")).replace("\\", "/").rstrip("/").split("/")[-1]
+    backup_directory_state = "missing"
+    backup_items: list[dict[str, Any]] = []
+    try:
+        backup_directory = resolve_backup_directory(root, backup_settings)
+        backup_directory_state = _directory_access_state(backup_directory)
+        backup_items = list_backups(backup_directory)
+    except (BackupError, OSError):
+        backup_directory_state = "unavailable"
+    latest_backup = backup_items[0] if backup_items else {}
+    backup_state = (
+        "disabled" if not backup_enabled
+        else "worker_stopped" if not backup_worker_running
+        else "snapshot_present" if latest_backup and backup_directory_state == "writable"
+        else "warning" if backup_directory_state in {"unavailable", "not_writable", "invalid"}
+        else "backup_pending"
+    )
     return {
         "checked_at": now.isoformat(),
         "service": {
@@ -642,10 +714,27 @@ def _diagnostics_snapshot(
             "retention_days": int(dashboard.get("history_retention_days", 7)),
             "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
         },
+        "backups": {
+            "state": backup_state,
+            "enabled": backup_enabled,
+            "worker_running": bool(backup_enabled and backup_worker_running),
+            "directory": backup_directory_name,
+            "directory_state": backup_directory_state,
+            "count": len(backup_items),
+            "latest_created_at": str(latest_backup.get("created_at") or ""),
+            "interval_hours": int(backup_settings.get("interval_hours", 24)),
+            "retention_count": int(backup_settings.get("retention_count", 7)),
+        },
     }
 
 
-def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) -> None:
+def run_dashboard(
+    config: dict[str, Any],
+    root: Path,
+    logger: logging.Logger,
+    *,
+    config_file: Path | None = None,
+) -> None:
     settings = config["webhook"]
     if not settings.get("enabled", False):
         raise DashboardConfigurationError("Private dashboard/API is disabled in config.json (webhook.enabled must be true)")
@@ -677,6 +766,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         config["email"]["subject"] = "PingRelay Location — {device_name}"
     history_stop = threading.Event()
     history_wakeup = threading.Event()
+    backup_stop = threading.Event()
+    service_config_file = config_file or (root / "config.json")
     service_started_monotonic = time.monotonic()
     service_started_at = datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
     shared: dict[str, Any] = {
@@ -692,6 +783,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         "last_provider_check": None,
         "last_email_attempt": None,
         "history_thread": None,
+        "backup_thread": None,
     }
     activity_path = _activity_path(root, config)
     location_history_path = _location_history_path(root, config)
@@ -922,6 +1014,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     started_at = str(shared["service_started_at"])
                     started_monotonic = float(shared["service_started_monotonic"])
                     history_worker = shared.get("history_thread")
+                    backup_worker = shared.get("backup_thread")
                 snapshot = _diagnostics_snapshot(
                     current_config,
                     root,
@@ -930,6 +1023,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     last_provider_check=last_provider_check,
                     last_email_attempt=last_email_attempt,
                     history_worker_running=bool(history_worker and history_worker.is_alive()),
+                    backup_worker_running=bool(backup_worker and backup_worker.is_alive()),
                 )
                 self._reply(200, {"ok": True, "diagnostics": snapshot})
                 return
@@ -1224,7 +1318,17 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     with shared["lock"]:
         shared["history_thread"] = history_thread
     history_thread.start()
+    backup_thread = threading.Thread(
+        target=_backup_collection_worker,
+        args=(shared, root, service_config_file, logger, backup_stop),
+        name="pingrelay-backup-collector",
+        daemon=True,
+    )
+    with shared["lock"]:
+        shared["backup_thread"] = backup_thread
+    backup_thread.start()
     logger.info("PingRelay background location-history collector started")
+    logger.info("PingRelay automatic backup worker started")
     logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
     print(f"PingRelay private dashboard listening on http://{bind}:{port}/")
     print("Dashboard login uses username/password sessions; bearer authentication remains available for API integrations.")
@@ -1235,5 +1339,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     finally:
         history_stop.set()
         history_wakeup.set()
+        backup_stop.set()
         history_thread.join(timeout=2)
+        backup_thread.join(timeout=2)
         server.server_close()
