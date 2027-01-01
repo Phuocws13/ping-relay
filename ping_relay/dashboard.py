@@ -548,11 +548,26 @@ def _load_dashboard_settings(config: dict[str, Any], path: Path, logger: logging
             if not isinstance(per_tracker, dict):
                 raise ValueError("Tracker settings must be a JSON object")
             for tracker_id, settings in per_tracker.items():
-                try:
-                    get_tracker(updated, tracker_id)
-                except ValueError:
+                entries = list_trackers(updated, include_disabled=True)
+                entry = next((item for item in entries if item["id"] == tracker_id), None)
+                if entry is None:
                     continue
-                updated = _validate_settings_update(updated, settings, tracker_id)
+                if entry["enabled"]:
+                    updated = _validate_settings_update(updated, settings, tracker_id)
+                    continue
+                # Validate and apply saved preferences to a disabled tracker without
+                # making it selectable or starting its provider.
+                staged = copy.deepcopy(updated)
+                for item in staged["trackers"]:
+                    if item["id"] == tracker_id:
+                        item["enabled"] = True
+                        break
+                staged = _validate_settings_update(staged, settings, tracker_id)
+                for item in staged["trackers"]:
+                    if item["id"] == tracker_id:
+                        item["enabled"] = False
+                        break
+                updated = staged
             return updated
         # Backward compatibility with settings files written before tracker support.
         legacy_id = "default" if any(item["id"] == "default" for item in list_trackers(config)) else None
