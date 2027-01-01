@@ -2,6 +2,16 @@
 
 All notable project changes are recorded here.
 
+## [0.4.0] - 2027-01-01
+
+- Added browser-local light, dark, and system themes with smooth transitions and reduced-motion support.
+- Added a collapsible details sidebar, persisting its state per browser.
+- Animated settings and login dialogs and improved small-screen space usage.
+- Replaced browser bearer-token storage with username/password login and server-managed HttpOnly, SameSite=Strict sessions.
+- Added salted PBKDF2-SHA256 password hashes, 30-minute idle expiry, 12-hour absolute expiry, per-IP login throttling, and same-origin checks for session-authenticated writes.
+- Preserved bearer authentication for existing API integrations and the legacy webhook.
+- Added the `setup-login` CLI command to update dashboard credentials safely in the local `.env` file.
+
 ## [0.3.0] - 2027-01-01
 
 - Rebranded the active application UI, CLI output, email templates, logging, and service metadata as PingRelay.
