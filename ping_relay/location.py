@@ -23,7 +23,7 @@ def get_provider(config: dict[str, Any], root: Path):
     if provider_name == "findmy":
         raise LocationError(
             "The Find My provider has not been connected yet. The email/trigger system is ready, "
-            "but accessory registration and key retrieval must be tested after the FineTrack arrives."
+            "but connection and report retrieval for the selected Apple Find My accessory (45297 / CM816) have not been verified."
         )
     raise LocationError(f"Unsupported location provider: {provider_name}")
 

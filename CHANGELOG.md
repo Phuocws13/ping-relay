@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.0.0] - 2027-01-01
+
+- Replaced the legacy application package with canonical `ping_relay`, updated both systemd service commands and all maintained imports, and removed the obsolete `finetrack` launcher.
+- Added a map-first mobile layout with an on-demand details drawer, backdrop dismissal, Escape-to-close, safe-area spacing, and larger touch controls; retained the persistent collapsible desktop sidebar.
+- Refined dashboard information density, status cards, map controls, contrast, and keyboard focus styling.
+- Updated tracker defaults and copy for the selected Apple Find My accessory 45297 / CM816; the live Find My integration remains unimplemented and unverified.
+- Added `PINGRELAY_API_TOKEN` while continuing to accept `FTRACK_WEBHOOK_TOKEN` for existing `.env` files.
+
 ## [0.9.0] - 2027-01-01
 
 - Added authenticated CSV and GPX-waypoint exports using the selected history date range; GPX points remain independent observations, not a continuous route.
@@ -53,7 +61,7 @@ All notable project changes are recorded here.
 ## [0.3.0] - 2027-01-01
 
 - Rebranded the active application UI, CLI output, email templates, logging, and service metadata as PingRelay.
-- Kept the historical `finetrack` launcher and `finetrack_mailer` Python package for compatibility; added the `ping-relay` launcher and canonical `ping-relay.service`.
+- Preserved historical launcher/package compatibility entry points; added the canonical `ping-relay` launcher and `ping-relay.service`.
 - Added a provider refresh contract and authenticated manual `POST /api/refresh` endpoint.
 - Added device display name, IANA time zone, and default map zoom to dashboard settings.
 - Improved manual refresh feedback, automatic polling, checked-at display, location state messaging, and stale map marker styling.

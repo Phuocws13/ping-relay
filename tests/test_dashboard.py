@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from finetrack_mailer.history import read_location_history
-from finetrack_mailer.dashboard import (
+from ping_relay.history import read_location_history
+from ping_relay.dashboard import (
     _append_activity,
     _collect_history_once,
     _format_report,
@@ -26,7 +26,7 @@ from finetrack_mailer.dashboard import (
 
 def sample_config() -> dict:
     return {
-        "device": {"name": "UGREEN FineTrack Duo 2"},
+        "device": {"name": "Apple Find My tracker (45297 / CM816)"},
         "timezone": "Asia/Ho_Chi_Minh",
         "location": {
             "provider": "json_file",
@@ -38,7 +38,7 @@ def sample_config() -> dict:
         "email": {
             "sender": "sender@gmail.com",
             "recipients": ["recipient@gmail.com"],
-            "subject": "FineTrack Location — {device_name}",
+            "subject": "PingRelay Location — {device_name}",
         },
         "smtp": {"host": "smtp.gmail.com", "port": 587, "security": "starttls"},
         "webhook": {"enabled": True, "bind": "127.0.0.1", "port": 8787, "path": "/send"},
@@ -88,7 +88,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(updated["device"]["name"], "PingRelay test tracker")
         self.assertEqual(updated["timezone"], "Asia/Ho_Chi_Minh")
         self.assertEqual(updated["dashboard"]["map_zoom"], 17)
-        self.assertEqual(config["device"]["name"], "UGREEN FineTrack Duo 2")
+        self.assertEqual(config["device"]["name"], "Apple Find My tracker (45297 / CM816)")
 
     def test_history_settings_are_opt_in_and_validate_retention(self):
         config = sample_config()
@@ -108,7 +108,7 @@ class DashboardTests(unittest.TestCase):
             (root / "data").mkdir()
             report_time = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
             (root / "data" / "current_location.json").write_text(json.dumps({
-                "device_name": "UGREEN FineTrack Duo 2",
+                "device_name": "Apple Find My tracker (45297 / CM816)",
                 "latitude": 10.123456,
                 "longitude": 106.654321,
                 "last_reported_at": report_time.isoformat(),
@@ -247,7 +247,7 @@ class DashboardTests(unittest.TestCase):
             (root / "data").mkdir()
             now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
             (root / "data" / "current_location.json").write_text(json.dumps({
-                "device_name": "UGREEN FineTrack Duo 2",
+                "device_name": "Apple Find My tracker (45297 / CM816)",
                 "latitude": 10.123456,
                 "longitude": 106.654321,
                 "last_reported_at": now.isoformat(),
@@ -303,7 +303,8 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         cls.static = Path(__file__).resolve().parents[1] / "static"
         cls.html = (cls.static / "index.html").read_text(encoding="utf-8")
         cls.javascript = (cls.static / "app.js").read_text(encoding="utf-8")
-        cls.server = (Path(__file__).resolve().parents[1] / "finetrack_mailer" / "dashboard.py").read_text(encoding="utf-8")
+        cls.css = (cls.static / "app.css").read_text(encoding="utf-8")
+        cls.server = (Path(__file__).resolve().parents[1] / "ping_relay" / "dashboard.py").read_text(encoding="utf-8")
 
     def test_dashboard_shell_starts_hidden_and_inert(self):
         self.assertIn('id="appShell" hidden inert aria-hidden="true"', self.html)
@@ -323,6 +324,15 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn("loadMapLibrary()", self.javascript)
         self.assertIn("if (map || !authenticated) return;", self.javascript)
         self.assertNotRegex(self.javascript, r"(?m)^  initMap\(\);$")
+
+    def test_mobile_details_drawer_has_accessible_controls(self):
+        self.assertIn('id="mobilePanelButton"', self.html)
+        self.assertIn('aria-controls="detailsPanel"', self.html)
+        self.assertIn('id="detailsPanel"', self.html)
+        self.assertIn('id="sidebarBackdrop"', self.html)
+        self.assertIn("function setMobilePanelOpen", self.javascript)
+        self.assertIn(".mobile-panel-open .sidebar", self.css)
+        self.assertIn(".sidebar-backdrop", self.css)
 
     def test_public_session_probe_does_not_disclose_dashboard_username(self):
         self.assertIn('"authenticated": bool(username)', self.server)

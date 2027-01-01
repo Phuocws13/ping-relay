@@ -1,6 +1,6 @@
 {
   "device": {
-    "name": "UGREEN FineTrack Duo 2"
+    "name": "Apple Find My tracker (45297 / CM816)"
   },
   "timezone": "Asia/Ho_Chi_Minh",
   "location": {
@@ -44,6 +44,6 @@
   },
   "logging": {
     "level": "INFO",
-    "file": "logs/finetrack.log"
+    "file": "logs/ping-relay.log"
   }
 }

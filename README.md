@@ -4,11 +4,11 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 0.9.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.0.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
-- Responsive map-first dashboard for desktop and mobile, with a collapsible details panel.
+- Responsive map-first dashboard with a persistent desktop details sidebar and a full-screen mobile map with an on-demand details drawer.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap tiles, marker, zoom controls, and a recenter control.
@@ -74,7 +74,7 @@ Generate a dashboard token with:
 ./ping-relay generate-token
 ```
 
-Set the generated value as `FTRACK_WEBHOOK_TOKEN` in `.env`. That environment variable name is retained for compatibility with earlier FineTrack Mailer installations. For Gmail, use an App Password where supported, not the normal account password.
+Set the generated value as `PINGRELAY_API_TOKEN` in `.env`. Existing installations may keep `FTRACK_WEBHOOK_TOKEN`; PingRelay accepts it as a legacy fallback. For Gmail, use an App Password where supported, not the normal account password.
 
 Set up the dashboard account. This prompts for a username and password without echoing the password, then writes only a salted PBKDF2-SHA256 hash into `.env`:
 
@@ -83,7 +83,7 @@ Set up the dashboard account. This prompts for a username and password without e
 chmod 600 .env
 ```
 
-Keep the existing `FTRACK_WEBHOOK_TOKEN` for compatibility with bearer-authenticated API clients. The browser dashboard now signs in with the username/password above; it no longer stores the API token in browser storage.
+Keep the token private for bearer-authenticated API clients. The browser dashboard signs in with the username/password above and does not store the API token in browser storage.
 
 Validate the setup and run tests:
 
@@ -111,7 +111,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The older `./finetrack` launcher and `finetrack_mailer` Python package remain as compatibility names. New installations should use `./ping-relay` and `ping-relay.service`.
+The current application uses the `ping_relay` Python package and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -151,7 +151,7 @@ Until a verified Find My adapter is available, the configured `json_file` provid
 
 ```json
 {
-  "device_name": "UGREEN FineTrack Duo 2",
+  "device_name": "Apple Find My tracker (45297 / CM816)",
   "latitude": 10.123456,
   "longitude": 106.654321,
   "last_reported_at": "2027-01-01T10:15:00+07:00",
@@ -194,6 +194,7 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 
 ## Versions
 
+- **1.0.0** — Renamed the active Python package to `ping_relay`, removed the obsolete `finetrack` launcher, and rebuilt the mobile layout around a full-screen map with a touch-friendly details drawer. Desktop keeps its persistent collapsible details sidebar. Updated tracker defaults for Apple Find My accessory 45297 / CM816.
 - **0.9.0** — Authenticated CSV and GPX-waypoint exports for the selected location-history date range, with safer metadata encoding and export tests.
 
 - **0.8.0** — Date-filtered location-history explorer with a route polyline, report-point selection, timeline playback, and a polished accessible motion system.
@@ -209,7 +210,7 @@ The archived v0.1.0 source intentionally preserves the historical source as it e
 
 ## Find My integration status
 
-The actual UGREEN FineTrack Duo 2 / Apple Find My adapter remains a future integration task. The current provider interface accepts a validated JSON report; do not describe the tracker as connected until a real report is retrieved and verified.
+The Apple Find My integration for the selected 45297 / CM816 accessory remains a future task. The current provider interface accepts a validated JSON report; do not describe the tracker as connected until a real report is retrieved and verified.
 
 Research references:
 - https://github.com/malmeloo/FindMy.py

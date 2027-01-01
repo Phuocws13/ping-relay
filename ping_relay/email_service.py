@@ -52,7 +52,7 @@ def build_template_context(
 
     if is_test:
         freshness_label = "TEST — SIMULATED DATA"
-        status_message = "This is a test email. The coordinates below are simulated and are NOT the FineTrack's location."
+        status_message = "This is a test email. The coordinates below are simulated and are NOT the tracker's location."
     else:
         freshness_label = str(freshness["freshness"])
         status_message = str(freshness["status_message"])
