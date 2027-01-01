@@ -454,9 +454,9 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     if not settings.get("enabled", False):
         raise DashboardConfigurationError("Private dashboard/API is disabled in config.json (webhook.enabled must be true)")
 
-    token = os.getenv("FTRACK_WEBHOOK_TOKEN", "").strip()
+    token = (os.getenv("PINGRELAY_API_TOKEN", "") or os.getenv("FTRACK_WEBHOOK_TOKEN", "")).strip()
     if len(token) < 32:
-        raise DashboardConfigurationError("Set FTRACK_WEBHOOK_TOKEN to a random value of at least 32 characters in .env")
+        raise DashboardConfigurationError("Set PINGRELAY_API_TOKEN in .env (or retain FTRACK_WEBHOOK_TOKEN as a legacy fallback)")
     dashboard_username = os.getenv("PINGRELAY_USERNAME", "").strip()
     dashboard_password_hash = os.getenv("PINGRELAY_PASSWORD_HASH", "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", dashboard_username):
@@ -495,7 +495,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.9"
+        server_version = "PingRelay/1.0"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -719,7 +719,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.9.0",
+                        "version": "1.0.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -857,7 +857,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     with shared["lock"]:
                         updated = _validate_settings_update(shared["config"], payload)
                         saved_payload = {
-                            "device_name": updated["device"].get("name", "UGREEN FineTrack Duo 2"),
+                            "device_name": updated["device"].get("name", "Apple Find My tracker (45297 / CM816)"),
                             "timezone": updated.get("timezone", "Asia/Ho_Chi_Minh"),
                             "max_age_minutes": updated["location"].get("max_age_minutes", 360),
                             "stale_policy": updated["location"].get("stale_policy", "warn"),
@@ -910,7 +910,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.9.0",
+                    "version": "1.0.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),

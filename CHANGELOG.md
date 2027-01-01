@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.0.0] - 2027-01-01
+
+- Renamed the active Python package from `finetrack_mailer` to `ping_relay`, updated both systemd service commands and all maintained imports, and removed the obsolete `finetrack` launcher.
+- Added a map-first mobile layout with an on-demand details drawer, backdrop dismissal, Escape-to-close, safe-area spacing, and larger touch controls; retained the persistent collapsible desktop sidebar.
+- Refined dashboard information density, status cards, map controls, contrast, and keyboard focus styling.
+- Updated tracker defaults and copy for the selected Apple Find My accessory 45297 / CM816; the live Find My integration remains unimplemented and unverified.
+- Added `PINGRELAY_API_TOKEN` while continuing to accept `FTRACK_WEBHOOK_TOKEN` for existing `.env` files.
+
 ## [0.9.0] - 2027-01-01
 
 - Added authenticated CSV and GPX-waypoint exports using the selected history date range; GPX points remain independent observations, not a continuous route.

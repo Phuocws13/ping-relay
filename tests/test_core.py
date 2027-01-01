@@ -6,11 +6,11 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from finetrack_mailer.email_service import build_message, google_maps_url, send_location_email
-from finetrack_mailer.location import StaleLocationError, validate_freshness
-from finetrack_mailer.models import LocationError, LocationReport
-from finetrack_mailer.providers.json_file import JsonFileProvider, write_location_file
-from finetrack_mailer.history import (
+from ping_relay.email_service import build_message, google_maps_url, send_location_email
+from ping_relay.location import StaleLocationError, validate_freshness
+from ping_relay.models import LocationError, LocationReport
+from ping_relay.providers.json_file import JsonFileProvider, write_location_file
+from ping_relay.history import (
     clear_location_history,
     export_location_history_csv,
     export_location_history_gpx,
@@ -25,7 +25,7 @@ BASE = Path(__file__).resolve().parents[1]
 
 def config_for_tests() -> dict:
     return {
-        "device": {"name": "UGREEN FineTrack Duo 2"},
+        "device": {"name": "Apple Find My tracker (45297 / CM816)"},
         "timezone": "Asia/Ho_Chi_Minh",
         "location": {
             "provider": "json_file",
@@ -36,7 +36,7 @@ def config_for_tests() -> dict:
         "email": {
             "sender": "sender@example.com",
             "recipients": ["recipient@example.com"],
-            "subject": "FineTrack Location — {device_name}",
+            "subject": "PingRelay Location — {device_name}",
             "html_template": "templates/email.html",
             "text_template": "templates/email.txt",
         },
@@ -89,7 +89,7 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(message["Subject"].startswith("[TEST]"))
         html_part = message.get_body(preferencelist=("html",)).get_content()
         self.assertIn("TEST — SIMULATED DATA", html_part)
-        self.assertIn("NOT the FineTrack&#x27;s location", html_part)
+        self.assertIn("NOT the tracker&#x27;s location", html_part)
         self.assertIn("https://www.google.com/maps?q=0.000000,0.000000", html_part)
 
     def test_location_report_marks_test_data_explicitly(self):

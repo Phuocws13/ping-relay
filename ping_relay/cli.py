@@ -97,7 +97,7 @@ def _print_status(config: dict, root: Path) -> None:
     print(f"Recipients configured: {len(recipients)}")
     print(f"SMTP password loaded: {'yes' if _smtp_ready() else 'no'}")
     print(f"Private dashboard/API enabled: {'yes' if webhook.get('enabled') else 'no'}")
-    print(f"Dashboard/API token loaded: {'yes' if len(os.getenv('FTRACK_WEBHOOK_TOKEN', '')) >= 32 else 'no'}")
+    print(f"Dashboard/API token loaded: {'yes' if len((os.getenv('PINGRELAY_API_TOKEN', '') or os.getenv('FTRACK_WEBHOOK_TOKEN', '')).strip()) >= 32 else 'no'}")
     print(f"Dashboard username configured: {'yes' if os.getenv('PINGRELAY_USERNAME', '').strip() else 'no'}")
     print(f"Dashboard password hash configured: {'yes' if os.getenv('PINGRELAY_PASSWORD_HASH', '').strip() else 'no'}")
     print("Location history: disabled by default; no coordinates are logged by this app")
@@ -167,7 +167,7 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "generate-token":
         print(secrets.token_urlsafe(36))
-        print("Copy this into FTRACK_WEBHOOK_TOKEN in .env for legacy bearer-authenticated API clients. Keep it secret and never commit it.")
+        print("Copy this into PINGRELAY_API_TOKEN in .env. FTRACK_WEBHOOK_TOKEN remains accepted as a legacy fallback. Keep it secret and never commit it.")
         return 0
 
     if args.command == "setup-login":
@@ -180,7 +180,7 @@ def _run(args: argparse.Namespace) -> int:
             "latitude": args.latitude,
             "longitude": args.longitude,
             "last_reported_at": datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
-            "source": "SIMULATED TEST DATA — not a real FineTrack or Find My report",
+            "source": "SIMULATED TEST DATA — not a real Find My report",
             "is_test": True,
         }, str(config["device"]["name"]))
         print(f"TEST location report written atomically to: {output}")
@@ -229,7 +229,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "test-email":
         if not args.confirm:
             print("Refusing to send simulated coordinates without --confirm.", file=sys.stderr)
-            print("Run: finetrack test-email --confirm", file=sys.stderr)
+            print("Run: ./ping-relay test-email --confirm", file=sys.stderr)
             return 2
         report = _test_report(config)
         send_location_email(report, config, root, logger, is_test=True)

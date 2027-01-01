@@ -57,7 +57,7 @@ class JsonFileProvider(LocationProvider):
             data: Any = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
             raise LocationError(
-                f"No location report exists at {self.path}. The FineTrack connector is not installed yet; "
+                f"No location report exists at {self.path}. the configured Find My integration is not connected yet; "
                 "do not create fake coordinates for a real send. Use 'test-email' to test SMTP instead."
             ) from exc
         except json.JSONDecodeError as exc:

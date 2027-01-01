@@ -10,7 +10,7 @@ Group=pi
 WorkingDirectory=/home/pi/ping-relay
 EnvironmentFile=-/home/pi/ping-relay/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/pi/ping-relay/.venv/bin/python -m finetrack_mailer serve
+ExecStart=/home/pi/ping-relay/.venv/bin/python -m ping_relay serve
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
