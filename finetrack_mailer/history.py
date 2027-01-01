@@ -276,8 +276,8 @@ def export_location_history_gpx(entries: list[dict[str, Any]]) -> str:
         device_name = _safe_xml_text(str(entry.get("device_name", "Tracker"))[:80])
         parts.extend([
             f'<wpt lat="{latitude:.8f}" lon="{longitude:.8f}">',
-            f"<name>{escape(device_name)}</name>",
             f"<time>{timestamp}</time>",
+            f"<name>{escape(device_name)}</name>",
             "<desc>Observed location report. The route between reports is unknown.</desc>",
             "</wpt>",
         ])
