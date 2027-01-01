@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -18,6 +19,7 @@ from ping_relay.dashboard import (
 )
 from ping_relay.history import read_location_history
 from ping_relay.trackers import (
+    ensure_tracker_storage_safe,
     get_tracker,
     list_trackers,
     tracker_config,
@@ -145,6 +147,22 @@ class TrackerRegistryTests(unittest.TestCase):
             item["enabled"] = False
         with self.assertRaises(ConfigError):
             _validate_trackers(config)
+
+    def test_secondary_tracker_storage_rejects_symlinked_directories(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("Symlinks are not available on this platform")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            tracker_parent = root / "data/trackers"
+            tracker_parent.mkdir(parents=True)
+            try:
+                os.symlink(outside, tracker_parent / "spare", target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Cannot create symlink in this environment: {exc}")
+            with self.assertRaisesRegex(ValueError, "symbolic links"):
+                ensure_tracker_storage_safe(root, multi_config(), "spare")
 
     def test_config_validation_limits_tracker_count(self):
         config = base_config()
