@@ -182,7 +182,7 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
 
     if "device_name" in payload:
         value = payload["device_name"]
-        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\\r\\n"):
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\r\n"):
             raise ValueError("Tracker display name must be 1–80 characters on one line")
         updated["device"]["name"] = value.strip()
 
@@ -237,7 +237,7 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
                 raise ValueError("Every recipient must be an email address")
             address = item.strip()
             _, parsed = parseaddr(address)
-            if parsed != address or "@" not in address or any(ch in address for ch in "\\r\\n"):
+            if parsed != address or "@" not in address or any(ch in address for ch in "\r\n"):
                 raise ValueError(f"Invalid recipient email address: {address[:80]}")
             if address.lower().endswith("@example.com") or address.lower().startswith("your-"):
                 raise ValueError("Example placeholder addresses cannot be saved")
@@ -250,9 +250,9 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
 
     if "subject" in payload:
         value = payload["subject"]
-        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\\r\\n"):
+        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\r\n"):
             raise ValueError("Email subject must be 1–180 characters on one line")
-        placeholders = re.findall(r"\\{([^{}]+)\\}", value)
+        placeholders = re.findall(r"\{([^{}]+)\}", value)
         if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
         try:
@@ -416,15 +416,35 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                         "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
                         "location": status,
                         "refresh_seconds": int(current_config.get("dashboard", {}).get("refresh_seconds", 30)),
+                        "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
                         "server_time": datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
                         "checked_at": status.get("checked_at"),
-                        "map_zoom": int(current_config.get("dashboard", {}).get("map_zoom", 15)),
                     }
                 self._reply(200, payload)
                 return
             if request_path == "/api/history":
                 self._reply(200, {"ok": True, "events": _read_activity(activity_path)})
                 return
+            if request_path == "/api/settings":
+                with shared["lock"]:
+                    self._reply(200, {"ok": True, "settings": _public_settings(shared["config"])})
+                return
+            self._reply(404, {"ok": False, "error": "not_found"})
+
+        def do_POST(self) -> None:
+            request_path = urlsplit(self.path).path
+            if request_path not in {"/api/send", "/api/settings", "/api/refresh", legacy_send_path}:
+                self._reply(404, {"ok": False, "error": "not_found"})
+                return
+            if not self._require_auth():
+                return
+
+            try:
+                payload = self._read_json()
+            except ValueError as exc:
+                self._reply(400, {"ok": False, "error": str(exc)})
+                return
+
             if request_path == "/api/settings":
                 try:
                     with shared["lock"]:
@@ -458,8 +478,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 report = status.get("report")
                 if report:
                     kind = "success" if status.get("state") == "available" else "warning"
-                    title = "Location report checked"
-                    detail = f"Latest available report re-read; report timestamp: {report['last_reported_at']}"
+                    title = "Location source checked"
+                    detail = f"Latest report read; source timestamp: {report['last_reported_at']}"
                 elif status.get("state") == "waiting":
                     kind, title = "warning", "Waiting for first location report"
                     detail = status.get("message", "No location report is available yet.")
@@ -519,7 +539,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     })
                 except OSError:
                     logger.exception("Email sent, but dashboard activity could not be written")
-                logger.info("Dashboard-triggered location email sent")
+                logger.info("PingRelay dashboard-triggered location email sent")
                 self._reply(200, {"ok": True, "message": "Location email sent successfully"})
             except LocationError as exc:
                 try:
@@ -553,6 +573,6 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
-        print("Stopping FineTrack dashboard...")
+        print("Stopping PingRelay dashboard...")
     finally:
         server.server_close()
