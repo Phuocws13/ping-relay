@@ -514,8 +514,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                             shared["login_failures"],
                             key=lambda address: shared["login_failures"][address][-1] if shared["login_failures"][address] else 0,
                         )
-                        if oldest_ip != client_ip:
-                            shared["login_failures"].pop(oldest_ip, None)
+                        shared["login_failures"].pop(oldest_ip, None)
                     self._reply(401, {"ok": False, "error": "invalid_credentials"})
                     return
 
