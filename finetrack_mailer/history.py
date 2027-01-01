@@ -49,6 +49,8 @@ def _read_checkpoint(path: Path) -> str | None:
         value = _checkpoint_path(path).read_text(encoding="ascii").strip()
     except FileNotFoundError:
         return None
+    except UnicodeDecodeError:
+        return None
     if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
         return None
     return value
