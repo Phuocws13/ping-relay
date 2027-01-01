@@ -30,6 +30,7 @@ from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .findmy_readiness import get_findmy_readiness
 from .models import LocationError
+from .trackers import get_tracker, list_trackers, tracker_config, tracker_history_path
 from .history import (
     clear_location_history,
     export_location_history_csv,
@@ -176,11 +177,16 @@ def _record_history_if_enabled(status: dict[str, Any], config: dict[str, Any], p
 
 def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
                           history_lock: Any, logger: logging.Logger) -> None:
-    """Poll the configured provider and save a newly observed real report."""
+    """Poll each enabled tracker and save its report to an isolated history file."""
     if not config.get("dashboard", {}).get("history_enabled", False):
         return
-    status = _format_report(config, root, force_refresh=True)
-    _record_history_if_enabled(status, config, path, history_lock, logger)
+    for entry in list_trackers(config, include_disabled=False):
+        scoped = tracker_config(config, entry["id"])
+        status = _format_report(scoped, root, force_refresh=True)
+        status["tracker_id"] = entry["id"]
+        status["tracker_name"] = entry["name"]
+        current_path = tracker_history_path(root, config, entry["id"])
+        _record_history_if_enabled(status, scoped, current_path, history_lock, logger)
 
 
 def _history_collection_worker(shared: dict[str, Any], root: Path, path: Path,
@@ -277,12 +283,100 @@ def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = Fal
         "checked_at": checked_at,
     }
 
-def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
+def _dashboard_status_payload(
+    config: dict[str, Any],
+    root: Path,
+    tracker_id: str | None = None,
+    force_refresh_id: str | None = None,
+    shared: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Read every enabled tracker and retain the legacy active-location response shape."""
+    entries = list_trackers(config, include_disabled=False)
+    selected = get_tracker(config, tracker_id)
+    tracker_results: list[dict[str, Any]] = []
+    active_status: dict[str, Any] | None = None
+    for entry in entries:
+        scoped = tracker_config(config, entry["id"])
+        status = _format_report(
+            scoped,
+            root,
+            force_refresh=(entry["id"] == force_refresh_id),
+        )
+        status["tracker_id"] = entry["id"]
+        status["tracker_name"] = entry["name"]
+        tracker_results.append({
+            "id": entry["id"],
+            "name": entry["name"],
+            "enabled": True,
+            "location": status,
+        })
+        history_path = tracker_history_path(root, config, entry["id"])
+        _record_history_if_enabled(
+            status, scoped, history_path,
+            shared["history_lock"] if shared is not None else threading.Lock(),
+            logging.getLogger("ping-relay"),
+        )
+        if entry["id"] == selected["id"]:
+            active_status = status
+            if shared is not None:
+                _record_provider_check(shared, status)
+
+    if active_status is None:
+        raise ValueError("The selected tracker is not enabled")
+    timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
+    checked_at = active_status.get("checked_at") or datetime.now(ZoneInfo(timezone_name)).isoformat()
+    return {
+        "ok": True,
+        "service": "online",
+        "version": __version__,
+        "device_name": selected["name"],
+        "active_tracker_id": selected["id"],
+        "trackers": tracker_results,
+        "timezone": timezone_name,
+        "recipient_count": len(config["email"].get("recipients", [])),
+        "smtp_ready": bool(os.getenv("SMTP_PASSWORD", "").strip()),
+        "location": active_status,
+        "refresh_seconds": int(config.get("dashboard", {}).get("refresh_seconds", 30)),
+        "map_zoom": int(config.get("dashboard", {}).get("map_zoom", 15)),
+        "server_time": datetime.now(ZoneInfo(timezone_name)).isoformat(),
+        "checked_at": checked_at,
+    }
+
+
+def _dashboard_settings_document(config: dict[str, Any]) -> dict[str, Any]:
+    """Persist shared preferences and settings for every tracker independently."""
+    dashboard = config.get("dashboard", {})
+    shared = {
+        "timezone": str(config.get("timezone", "Asia/Ho_Chi_Minh")),
+        "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
+        "map_zoom": int(dashboard.get("map_zoom", 15)),
+        "history_enabled": bool(dashboard.get("history_enabled", False)),
+        "history_retention_days": int(dashboard.get("history_retention_days", 7)),
+        "recipients": list(config["email"].get("recipients", [])),
+        "subject": str(config["email"].get("subject", "PingRelay Location — {device_name}")),
+    }
+    per_tracker: dict[str, dict[str, Any]] = {}
+    for entry in list_trackers(config, include_disabled=True):
+        scoped = tracker_config(config, entry["id"])
+        per_tracker[entry["id"]] = {
+            "device_name": scoped["device"]["name"],
+            "max_age_minutes": int(scoped["location"].get("max_age_minutes", 360)),
+            "stale_policy": str(scoped["location"].get("stale_policy", "warn")),
+            "coordinate_precision": int(scoped["location"].get("coordinate_precision", 6)),
+        }
+    return {"shared": shared, "tracker_settings": per_tracker}
+
+
+def _public_settings(config: dict[str, Any], tracker_id: str | None = None) -> dict[str, Any]:
     email = config["email"]
-    location = config["location"]
+    selected = get_tracker(config, tracker_id)
+    scoped = tracker_config(config, selected["id"])
+    location = scoped["location"]
     dashboard = config.get("dashboard", {})
     return {
-        "device_name": str(config["device"]["name"]),
+        "tracker_id": selected["id"],
+        "tracker_name": selected["name"],
+        "device_name": str(scoped["device"]["name"]),
         "timezone": str(config.get("timezone", "Asia/Ho_Chi_Minh")),
         "max_age_minutes": int(location.get("max_age_minutes", 360)),
         "stale_policy": str(location.get("stale_policy", "warn")),
@@ -296,7 +390,12 @@ def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
         "subject": str(email.get("subject", "PingRelay Location — {device_name}")),
     }
 
-def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str, Any]:
+
+def _validate_settings_update(
+    config: dict[str, Any],
+    payload: Any,
+    tracker_id: str | None = None,
+) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("Settings payload must be a JSON object")
     allowed_fields = {
@@ -308,12 +407,17 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
     if unknown_fields:
         raise ValueError("Unsupported settings field: " + ", ".join(sorted(str(item) for item in unknown_fields)))
     updated = copy.deepcopy(config)
+    selected = get_tracker(updated, tracker_id)
+    selected_id = selected["id"]
+    scoped = tracker_config(updated, selected_id)
+    target_device = scoped["device"]
+    target_location = scoped["location"]
 
     if "device_name" in payload:
         value = payload["device_name"]
-        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\r\n"):
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\\r\\n"):
             raise ValueError("Tracker display name must be 1–80 characters on one line")
-        updated["device"]["name"] = value.strip()
+        target_device["name"] = value.strip()
 
     if "timezone" in payload:
         value = payload["timezone"]
@@ -329,19 +433,19 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
         value = payload["max_age_minutes"]
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10080:
             raise ValueError("Maximum report age must be an integer from 1 to 10080 minutes")
-        updated["location"]["max_age_minutes"] = value
+        target_location["max_age_minutes"] = value
 
     if "stale_policy" in payload:
         value = payload["stale_policy"]
         if not isinstance(value, str) or value not in {"warn", "block"}:
             raise ValueError("Stale-location policy must be 'warn' or 'block'")
-        updated["location"]["stale_policy"] = value
+        target_location["stale_policy"] = value
 
     if "coordinate_precision" in payload:
         value = payload["coordinate_precision"]
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 8:
             raise ValueError("Coordinate precision must be an integer from 0 to 8")
-        updated["location"]["coordinate_precision"] = value
+        target_location["coordinate_precision"] = value
 
     if "refresh_seconds" in payload:
         value = payload["refresh_seconds"]
@@ -378,7 +482,7 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
                 raise ValueError("Every recipient must be an email address")
             address = item.strip()
             _, parsed = parseaddr(address)
-            if parsed != address or "@" not in address or any(ch in address for ch in "\r\n"):
+            if parsed != address or "@" not in address or any(ch in address for ch in "\\r\\n"):
                 raise ValueError(f"Invalid recipient email address: {address[:80]}")
             if address.lower().endswith("@example.com") or address.lower().startswith("your-"):
                 raise ValueError("Example placeholder addresses cannot be saved")
@@ -391,9 +495,9 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
 
     if "subject" in payload:
         value = payload["subject"]
-        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\r\n"):
+        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\\r\\n"):
             raise ValueError("Email subject must be 1–180 characters on one line")
-        placeholders = re.findall(r"\{([^{}]+)\}", value)
+        placeholders = re.findall(r"\\{([^{}]+)\\}", value)
         if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
         try:
@@ -402,7 +506,20 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only") from exc
         updated["email"]["subject"] = value.strip()
 
+    if updated.get("trackers") is None:
+        updated["device"] = target_device
+        updated["location"] = target_location
+    else:
+        for item in updated["trackers"]:
+            if item["id"] == selected_id:
+                item["name"] = target_device["name"]
+                item["max_age_minutes"] = target_location["max_age_minutes"]
+                item["stale_policy"] = target_location["stale_policy"]
+                item["coordinate_precision"] = target_location["coordinate_precision"]
+                break
     return updated
+
+
 
 def _settings_storage_path(root: Path, config: dict[str, Any]) -> Path:
     raw = str(config.get("dashboard", {}).get("settings_file", "data/dashboard_settings.json"))
@@ -426,7 +543,21 @@ def _load_dashboard_settings(config: dict[str, Any], path: Path, logger: logging
         return config
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        return _validate_settings_update(config, saved)
+        if isinstance(saved, dict) and isinstance(saved.get("shared"), dict):
+            updated = _validate_settings_update(config, saved["shared"])
+            per_tracker = saved.get("tracker_settings", {})
+            if not isinstance(per_tracker, dict):
+                raise ValueError("Tracker settings must be a JSON object")
+            for tracker_id, settings in per_tracker.items():
+                try:
+                    get_tracker(updated, tracker_id)
+                except ValueError:
+                    continue
+                updated = _validate_settings_update(updated, settings, tracker_id)
+            return updated
+        # Backward compatibility with settings files written before tracker support.
+        legacy_id = "default" if any(item["id"] == "default" for item in list_trackers(config)) else None
+        return _validate_settings_update(config, saved, legacy_id)
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         logger.error("Ignoring invalid dashboard settings file (%s)", exc.__class__.__name__)
         return config
