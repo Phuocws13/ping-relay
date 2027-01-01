@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.6.0] - 2027-01-01
+
+- Added `findmy-check`, a local-only readiness command that reports the installed optional FindMy.py distribution version without loading `.env`, importing the library, signing in, reading account/key files, or contacting Apple.
+- Flagged the known FindMy.py 0.10.2 Apple token/report-fetch compatibility issue; other installed versions remain explicitly unverified until live retrieval is tested.
+- Added a secret-free Find My readiness card to authenticated Diagnostics. The active provider and JSON bridge behavior remain unchanged; live Find My retrieval is still not implemented.
+
+
 ## [1.5.2] - 2027-01-01
 
 - Standardized typography across the tracker panel, activity, location history, Diagnostics, Settings, dialogs, map controls, and mobile summary sheet.
