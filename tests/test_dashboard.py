@@ -593,7 +593,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('"active_tracker_id": selected["id"]', self.server)
         self.assertIn('"location": active_status', self.server)
         self.assertIn('"trackers": tracker_results', self.server)
-        self.assertIn('from .trackers import get_tracker, list_trackers, tracker_config, tracker_history_path', self.server)
+        self.assertIn('from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, tracker_config, tracker_history_path', self.server)
 
     def test_diagnostics_ui_includes_non_sensitive_findmy_readiness(self):
         self.assertIn('diagnosticCard("Find My readiness"', self.javascript)
