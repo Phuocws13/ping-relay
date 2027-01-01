@@ -1231,7 +1231,7 @@
     if (action === "diagnostics") $("diagnosticsButton").click();
     else if (action === "settings") $("settingsButton").click();
     else if (action === "lock") $("lockButton").click();
-    if (action !== "lock") setDrawerOpen(false, false);
+    setDrawerOpen(false, false);
   }
 
   function resetInactivityTimer() {
