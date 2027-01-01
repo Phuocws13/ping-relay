@@ -216,6 +216,20 @@ def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
     return list(reversed(entries))
 
 
+def _safe_csv_text(value: Any) -> str:
+    text = "".join(char for char in str(value) if ord(char) >= 32 and ord(char) != 127)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
+
+
+def _safe_xml_text(value: Any) -> str:
+    def valid_xml_character(char: str) -> bool:
+        code = ord(char)
+        return code in (0x9, 0xA, 0xD) or 0x20 <= code <= 0xD7FF or 0xE000 <= code <= 0xFFFD or 0x10000 <= code <= 0x10FFFF
+    return "".join(char for char in str(value) if valid_xml_character(char))
+
+
 def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
     """Serialize ordered history entries as UTF-8 CSV text."""
     output = io.StringIO(newline="")
@@ -232,12 +246,12 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
         latitude = float(entry["latitude"])
         longitude = float(entry["longitude"])
         writer.writerow([
-            str(entry.get("device_name", "Tracker"))[:80],
+            _safe_csv_text(str(entry.get("device_name", "Tracker"))[:80]),
             format(latitude, ".8f"),
             format(longitude, ".8f"),
             reported.isoformat().replace("+00:00", "Z"),
             recorded.isoformat().replace("+00:00", "Z"),
-            str(entry.get("source", "Location source"))[:120],
+            _safe_csv_text(str(entry.get("source", "Location source"))[:120]),
             f"https://www.google.com/maps?q={latitude:.8f},{longitude:.8f}",
         ])
     return output.getvalue()
@@ -246,7 +260,7 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
 def export_location_history_gpx(entries: list[dict[str, Any]]) -> str:
     """Serialize ordered history entries as a GPX 1.1 track of observed reports."""
     names = {str(entry.get("device_name", "Tracker"))[:80] for entry in entries}
-    track_name = next(iter(names)) if len(names) == 1 else "PingRelay location history"
+    track_name = _safe_xml_text(next(iter(names)) if len(names) == 1 else "PingRelay location history")
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<gpx version="1.1" creator="PingRelay" xmlns="http://www.topografix.com/GPX/1/1">',
