@@ -1,9 +1,12 @@
 (() => {
   "use strict";
 
-  const TOKEN_KEY = "finetrack_dashboard_token";
+  const TOKEN_KEY = "pingrelay_dashboard_token";
+  const LEGACY_TOKEN_KEY = "finetrack_dashboard_token";
   const $ = (id) => document.getElementById(id);
-  let token = sessionStorage.getItem(TOKEN_KEY) || "";
+  let token = sessionStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(LEGACY_TOKEN_KEY) || "";
+  let configuredRefreshSeconds = null;
+  let defaultMapZoom = 15;
   let currentStatus = null;
   let map = null;
   let marker = null;
@@ -66,7 +69,7 @@
       $("mapEmptyState").querySelector("span").textContent = "Check your internet connection. Your location details and Google Maps link remain available when a report is received.";
       return;
     }
-    map = L.map("map", { zoomControl: false, preferCanvas: true }).setView([18, 0], 2);
+    map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -78,7 +81,8 @@
   function freshnessStyle(state) {
     if (state === "available") return ["fresh", "RECENT REPORT"];
     if (state === "stale") return ["stale", "STALE REPORT"];
-    if (state === "unavailable") return ["error", "UNAVAILABLE"];
+    if (state === "unavailable") return ["error", "SOURCE OFFLINE"];
+    if (state === "waiting") return ["neutral", "WAITING"];
     return ["neutral", "NO DATA"];
   }
 
@@ -86,9 +90,13 @@
     currentStatus = data;
     const location = data.location || {};
     const report = location.report;
-    $("deviceName").textContent = data.device_name || "FineTrack";
+    $("deviceName").textContent = data.device_name || "PingRelay";
     $("recipientCount").textContent = `${data.recipient_count} configured`;
-    $("deviceSubtitle").textContent = report ? "Location report available" : (location.message || "Waiting for first report");
+    $("deviceSubtitle").textContent = report
+      ? (location.state === "stale" ? "Last known location · stale" : "Latest location report available")
+      : (location.state === "unavailable" ? "Location source unavailable" : (location.message || "Waiting for first report"));
+    $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
+    defaultMapZoom = Number(data.map_zoom) || defaultMapZoom;
     $("deviceDot").className = `status-dot ${report ? (location.state === "stale" ? "status-warning" : "status-online") : "status-idle"}`;
 
     const [style, pillText] = freshnessStyle(location.state);
@@ -96,7 +104,7 @@
     $("freshnessPill").textContent = pillText;
 
     if (report) {
-      $("locationHeadline").textContent = location.state === "stale" ? "Last known position" : "Location report received";
+      $("locationHeadline").textContent = location.state === "stale" ? "Last known position" : "Latest reported position";
       $("locationMessage").textContent = location.message || "Latest report returned by the location source.";
       $("coordinatesBox").hidden = false;
       $("coordinatesText").textContent = report.coordinates;
@@ -118,8 +126,19 @@
       $("mapSubtitle").textContent = report.last_reported_display;
       updateMapMarker(report);
     } else {
-      $("locationHeadline").textContent = location.state === "unavailable" ? "Location unavailable" : "Awaiting your FineTrack";
-      $("locationMessage").textContent = location.message || "The dashboard is ready. A real location will appear here after the tracker is connected.";
+      $("locationHeadline").textContent = location.state === "unavailable"
+        ? "Location source unavailable"
+        : "Waiting for the first report";
+      $("mapEmptyState").classList.toggle("state-unavailable", location.state === "unavailable");
+      $("mapEmptyState").querySelector("strong").textContent = location.state === "unavailable"
+        ? "Location source unavailable"
+        : "Waiting for a location report";
+      $("locationMessage").textContent = location.message || (location.state === "unavailable"
+        ? "PingRelay cannot read the configured location source. Check the provider and Pi logs."
+        : "PingRelay is ready and will display a position when the configured source provides its first report.");
+      $("mapEmptyState").querySelector("span").textContent = location.state === "unavailable"
+        ? "The source could not be read. Use Retry after checking the location provider."
+        : "No location report has been received yet. Use Refresh to check the source again.";
       $("coordinatesBox").hidden = true;
       $("lastReported").textContent = "Not available";
       $("reportAge").textContent = "—";
@@ -129,8 +148,11 @@
       $("mapEmptyState").hidden = false;
       $("locateButton").disabled = true;
       $("sendButton").disabled = true;
-      $("sendButtonSub").textContent = "Waiting for a real location";
-      $("mapSubtitle").textContent = "Waiting for device data";
+      $("sendButtonSub").textContent = location.state === "unavailable"
+        ? "Unavailable until the source recovers"
+        : "Waiting for a real location";
+      $("mapSubtitle").textContent = location.state === "unavailable" ? "Location source unavailable" : "Waiting for device data";
+      $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
       if (marker && map) { map.removeLayer(marker); marker = null; }
       lastMapReportAt = null;
     }
@@ -148,13 +170,13 @@
       });
       marker = L.marker(latLng, { icon, keyboard: true, title: "FineTrack last reported location" }).addTo(map);
       marker.bindPopup(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
-      map.setView(latLng, 15, { animate: false });
+      map.setView(latLng, defaultMapZoom, { animate: false });
       lastMapReportAt = report.last_reported_at;
     } else {
       marker.setLatLng(latLng);
       marker.setPopupContent(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
       if (lastMapReportAt !== report.last_reported_at) {
-        map.panTo(latLng, { animate: true, duration: 0.6 });
+        map.flyTo(latLng, Math.max(map.getZoom(), defaultMapZoom), { animate: true, duration: 0.8 });
         lastMapReportAt = report.last_reported_at;
       }
     }
@@ -178,36 +200,72 @@
     }).join("");
   }
 
-  async function refreshDashboard(showErrors = false) {
+  async function refreshDashboard(showErrors = false, manual = false) {
     if (!token || refreshInProgress) return;
     refreshInProgress = true;
+    const refreshButton = $("mapRefreshButton");
+    if (manual && refreshButton) {
+      refreshButton.disabled = true;
+      refreshButton.classList.add("is-loading");
+      refreshButton.setAttribute("aria-busy", "true");
+      refreshButton.title = "Checking location source…";
+    }
+    const previousReportAt = currentStatus?.location?.report?.last_reported_at || null;
     try {
-      const [status, history] = await Promise.all([api("/api/status"), api("/api/history")]);
+      const statusRequest = manual
+        ? api("/api/refresh", { method: "POST", body: JSON.stringify({}) })
+        : api("/api/status");
+      const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
       renderStatus(status);
       renderHistory(history.events);
-      setConnection(true, `Pi online · ${status.smtp_ready ? "SMTP ready" : "SMTP needs setup"}`);
+      setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
+      if (manual) {
+        const report = status.location?.report;
+        if (!report) {
+          showToast(status.location?.state === "waiting"
+            ? "Checked the source. No location report has been received yet."
+            : "Checked the source, but it is currently unavailable.", status.location?.state === "waiting" ? "" : "error", 5000);
+        } else if (previousReportAt && previousReportAt === report.last_reported_at) {
+          showToast("Source checked. No newer location report is available.", "", 4500);
+        } else {
+          showToast("Location source checked and latest report loaded.", "success");
+        }
+      }
     } catch (error) {
       if (error.message !== "Unauthorized" && showErrors) showToast(error.message, "error");
       if (error.message !== "Unauthorized") setConnection(false, "Cannot reach Raspberry Pi");
     } finally {
       refreshInProgress = false;
+      if (manual && refreshButton) {
+        refreshButton.disabled = false;
+        refreshButton.classList.remove("is-loading");
+        refreshButton.removeAttribute("aria-busy");
+        refreshButton.title = "Check for the latest location report";
+      }
     }
   }
 
   function configureAutoRefresh(seconds) {
-    const milliseconds = Math.max(10, Math.min(600, Number(seconds) || 30)) * 1000;
+    const normalized = Math.max(10, Math.min(600, Number(seconds) || 30));
+    if (configuredRefreshSeconds === normalized && refreshTimer) return;
+    configuredRefreshSeconds = normalized;
     if (refreshTimer) clearInterval(refreshTimer);
-    refreshTimer = setInterval(() => refreshDashboard(false), milliseconds);
+    refreshTimer = setInterval(() => {
+      if (!document.hidden) refreshDashboard(false, false);
+    }, normalized * 1000);
   }
 
   async function loadSettings() {
     const result = await api("/api/settings");
     const s = result.settings;
+    $("deviceNameInput").value = s.device_name;
+    $("timezoneInput").value = s.timezone;
     $("maxAgeInput").value = s.max_age_minutes;
     $("stalePolicyInput").value = s.stale_policy;
     $("precisionInput").value = String(s.coordinate_precision);
     $("refreshInput").value = String(s.refresh_seconds);
+    $("mapZoomInput").value = String(s.map_zoom);
     $("settingsSender").textContent = s.sender;
     $("recipientsInput").value = s.recipients.join(", ");
     $("subjectInput").value = s.subject;
@@ -219,6 +277,7 @@
     token = candidate.trim();
     const result = await api("/api/status");
     sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.removeItem(LEGACY_TOKEN_KEY);
     $("tokenInput").value = "";
     $("unlockOverlay").classList.add("hidden");
     renderStatus(result);
@@ -243,7 +302,7 @@
   });
 
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Enter your token to unlock it again."));
-  $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true));
+  $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
   $("locateButton").addEventListener("click", () => {
     const report = currentStatus?.location?.report;
@@ -312,10 +371,13 @@
     $("settingsError").textContent = "";
     const recipients = $("recipientsInput").value.split(",").map((item) => item.trim()).filter(Boolean);
     const payload = {
+      device_name: $("deviceNameInput").value.trim(),
+      timezone: $("timezoneInput").value.trim(),
       max_age_minutes: Number($("maxAgeInput").value),
       stale_policy: $("stalePolicyInput").value,
       coordinate_precision: Number($("precisionInput").value),
       refresh_seconds: Number($("refreshInput").value),
+      map_zoom: Number($("mapZoomInput").value),
       recipients,
       subject: $("subjectInput").value.trim()
     };
@@ -330,6 +392,10 @@
       button.disabled = false;
       button.textContent = "Save changes";
     }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && token) refreshDashboard(false, false);
   });
 
   initMap();
