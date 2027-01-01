@@ -92,3 +92,85 @@
   .detail-row{margin:5px 0}
   .activity-section{padding-top:10px}
 }
+
+
+/* PingRelay 0.4 — appearance, motion and responsive panel controls */
+:root{--motion-fast:160ms;--motion-smooth:260ms}
+html,body,.sidebar,.side-footer,.device-card,.coordinates-box,.map-title-chip,.map-toolbar,.map-empty-state,.map-bottom-card,.dialog-card,.settings-group,.dialog-card input,.dialog-card textarea,.dialog-card select,.secondary-button{transition:background-color var(--motion-smooth) ease,color var(--motion-smooth) ease,border-color var(--motion-smooth) ease,box-shadow var(--motion-smooth) ease}
+.header-actions{display:flex;align-items:center;gap:4px}
+#sidebarToggle svg{transition:transform var(--motion-smooth) ease}
+.sidebar-collapsed #sidebarToggle svg{transform:rotate(180deg)}
+.app-shell{transition:grid-template-columns var(--motion-smooth) cubic-bezier(.2,.75,.25,1)}
+.app-shell.sidebar-collapsed{grid-template-columns:72px minmax(0,1fr)}
+.sidebar-collapsed .sidebar-scroll,.sidebar-collapsed .brand>span:nth-child(2),.sidebar-collapsed .connection-status,.sidebar-collapsed .version-label{display:none}
+.sidebar-collapsed .side-header{justify-content:center;gap:4px;padding:0 5px;flex-wrap:wrap;height:auto;min-height:72px;flex-basis:72px}
+.sidebar-collapsed .header-actions{flex-direction:column}
+.sidebar-collapsed .brand{display:none}
+.sidebar-collapsed .side-footer{padding:10px 7px}
+.sidebar-collapsed .footer-actions{justify-content:center;margin:0}
+.sidebar-collapsed .footer-button{font-size:0;justify-content:center;width:42px;height:38px}
+.sidebar-collapsed .footer-button svg{width:19px;height:19px}
+.overlay{animation:overlayEnter 180ms ease both}
+.overlay.hidden{display:none}
+.dialog-card{animation:dialogRise 260ms cubic-bezier(.2,.8,.2,1) both;transform-origin:center bottom}
+.unlock-card{animation:dialogRise 300ms cubic-bezier(.2,.8,.2,1) both}
+.settings-card{animation:settingsRise 300ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes overlayEnter{from{opacity:0}to{opacity:1}}
+@keyframes dialogRise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes settingsRise{from{opacity:0;transform:translateY(36px)}to{opacity:1;transform:translateY(0)}}
+.theme-tool svg{transition:transform 260ms ease}
+.theme-tool[aria-pressed="true"] svg{transform:rotate(-25deg)}
+.map-tool,.icon-button,.footer-button,.primary-action,.primary-button,.secondary-button{transition:background-color var(--motion-fast) ease,color var(--motion-fast) ease,transform var(--motion-fast) ease,border-color var(--motion-fast) ease}
+:root[data-theme="dark"]{color-scheme:dark;--ink:#e5eaf2;--muted:#9aa8ba;--line:#303b4c;--panel:#182231;--soft:#202c3d;--shadow:0 10px 32px rgba(0,0,0,.32);--panel-shadow:0 10px 32px rgba(0,0,0,.35)}
+:root[data-theme="dark"] body{background:#101722;color:var(--ink)}
+:root[data-theme="dark"] .sidebar{background:var(--panel);border-color:#2c394a;box-shadow:5px 0 24px rgba(0,0,0,.22)}
+:root[data-theme="dark"] .side-header,:root[data-theme="dark"] .side-footer{border-color:var(--line);background:var(--panel)}
+:root[data-theme="dark"] .brand-mark,:root[data-theme="dark"] .map-title-icon,:root[data-theme="dark"] .empty-map-symbol,:root[data-theme="dark"] .map-bottom-card>a{background:#263a59;color:#8fb4ff}
+:root[data-theme="dark"] .brand small,:root[data-theme="dark"] .section-kicker,:root[data-theme="dark"] .micro-label,:root[data-theme="dark"] .dialog-kicker{color:#91a0b4}
+:root[data-theme="dark"] .device-card,:root[data-theme="dark"] .coordinates-box,:root[data-theme="dark"] .empty-activity{background:#202c3c;border-color:var(--line)}
+:root[data-theme="dark"] .device-icon{background:#263a59;color:#9bbaff}
+:root[data-theme="dark"] .device-copy span,:root[data-theme="dark"] .muted-copy,:root[data-theme="dark"] .detail-row span,:root[data-theme="dark"] .map-title-chip small,:root[data-theme="dark"] .map-bottom-copy small{color:#a3b0c0}
+:root[data-theme="dark"] .detail-row strong,:root[data-theme="dark"] .readonly-row strong{color:#dce5f1}
+:root[data-theme="dark"] .location-section,:root[data-theme="dark"] .report-details,:root[data-theme="dark"] .settings-group{border-color:var(--line)}
+:root[data-theme="dark"] .freshness-pill.neutral{background:#2b3747;color:#a7b4c4}
+:root[data-theme="dark"] .freshness-pill.fresh{background:#153c2d;color:#7be0a8}
+:root[data-theme="dark"] .freshness-pill.stale{background:#46351b;color:#f1c477}
+:root[data-theme="dark"] .freshness-pill.error{background:#472629;color:#ff9b9b}
+:root[data-theme="dark"] .activity-item{border-color:#2b3747}
+:root[data-theme="dark"] .activity-icon{background:#153c2d;color:#7be0a8}
+:root[data-theme="dark"] .activity-icon.warning{background:#46351b;color:#f1c477}
+:root[data-theme="dark"] .activity-icon.error{background:#472629;color:#ff9b9b}
+:root[data-theme="dark"] .footer-button,:root[data-theme="dark"] .connection-status{color:#afbdce}
+:root[data-theme="dark"] .icon-button,:root[data-theme="dark"] .mini-icon-button,:root[data-theme="dark"] .map-tool{color:#b4c1d1}
+:root[data-theme="dark"] .icon-button:hover,:root[data-theme="dark"] .mini-icon-button:hover,:root[data-theme="dark"] .map-tool:hover:not(:disabled){background:#2b3b51;color:#b7ccff}
+:root[data-theme="dark"] .map-panel,:root[data-theme="dark"] .map-canvas{background:#121b28}
+:root[data-theme="dark"] .map-title-chip,:root[data-theme="dark"] .map-toolbar,:root[data-theme="dark"] .map-empty-state,:root[data-theme="dark"] .map-bottom-card{background:rgba(25,36,52,.96);border-color:#3a485d;color:var(--ink);box-shadow:0 6px 22px rgba(0,0,0,.3)}
+:root[data-theme="dark"] .map-attribution-note{background:rgba(20,30,44,.88);color:#b4c0d0}
+:root[data-theme="dark"] .leaflet-tile{filter:brightness(.78) invert(1) hue-rotate(180deg) saturate(.7)}
+:root[data-theme="dark"] .leaflet-control-zoom a{background:#1e2a3b!important;color:#e1e8f2!important;border-bottom:1px solid #3a4658!important}
+:root[data-theme="dark"] .leaflet-bar{border:1px solid #3a4658!important}
+:root[data-theme="dark"] .overlay{background:rgba(2,7,15,.72)}
+:root[data-theme="dark"] .dialog-card{background:#1a2636;border-color:#344256;color:var(--ink);box-shadow:0 22px 70px rgba(0,0,0,.48)}
+:root[data-theme="dark"] .dialog-card p,:root[data-theme="dark"] .dialog-card label{color:#aebbc9}
+:root[data-theme="dark"] .dialog-card input,:root[data-theme="dark"] .dialog-card textarea,:root[data-theme="dark"] .dialog-card select{background:#111b29;border-color:#3b4a60;color:#e5eaf2}
+:root[data-theme="dark"] .dialog-card input:focus,:root[data-theme="dark"] .dialog-card textarea:focus,:root[data-theme="dark"] .dialog-card select:focus{border-color:#6798f0;box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+:root[data-theme="dark"] .settings-heading,:root[data-theme="dark"] .settings-actions{border-color:var(--line)}
+:root[data-theme="dark"] .settings-hint,:root[data-theme="dark"] .dialog-footnote{color:#93a2b5!important}
+:root[data-theme="dark"] .settings-hint code{background:#2b3747;color:#dce5f1}
+:root[data-theme="dark"] .secondary-button{background:#253347;border-color:#40516a;color:#dce5f1}
+:root[data-theme="dark"] .secondary-button:hover{background:#30425b}
+:root[data-theme="dark"] .map-empty-state span{color:#aab7c7}
+:root[data-theme="dark"] .toast{background:#263449;border-color:#465a76}
+:root[data-theme="dark"] .toast.error{background:#642d35}
+:root[data-theme="dark"] .toast.success{background:#194c3a}
+@media(max-width:700px){
+  .app-shell.sidebar-collapsed{display:flex}
+  .app-shell.sidebar-collapsed .sidebar{flex:0 0 58px;min-height:58px}
+  .app-shell.sidebar-collapsed .side-header{height:48px;min-height:48px;flex-basis:48px;flex-direction:row;justify-content:space-between;padding:0 12px}
+  .app-shell.sidebar-collapsed .header-actions{flex-direction:row}
+  .app-shell.sidebar-collapsed .side-footer{padding:5px 10px calc(5px + env(safe-area-inset-bottom))}
+  .app-shell.sidebar-collapsed .footer-button{height:32px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
