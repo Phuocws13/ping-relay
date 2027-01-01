@@ -539,6 +539,8 @@
     historyFilterRetention = null;
     historyAppliedFrom = "";
     historyAppliedTo = "";
+    $("historyFromInput").value = "";
+    $("historyToInput").value = "";
     lastHistoryResponse = { enabled: false, retention_days: 7, refresh_seconds: 30, entries: [], total_count: 0 };
     refreshDashboard(true, false);
   }
@@ -813,6 +815,7 @@
         ? api("/api/refresh", { method: "POST", body: JSON.stringify({ tracker_id: selectedTrackerId }) })
         : api("/api/status");
       const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
+      syncTrackerSelector(status);
       let locationHistory;
       try {
         locationHistory = await api(historyRequestUrl());
@@ -1068,6 +1071,7 @@
         api("/api/status"),
         api("/api/history")
       ]);
+      syncTrackerSelector(status);
       let locationHistory;
       try {
         locationHistory = await api(historyRequestUrl());
