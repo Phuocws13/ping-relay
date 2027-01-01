@@ -1,6 +1,13 @@
 # Changelog
 
 All notable project changes are recorded here.
+## [1.8.0] - 2027-01-01
+
+- Added a validated tracker registry supporting up to 16 independently configured trackers with stable IDs, names, provider types, enabled state, per-tracker JSON source paths, freshness thresholds, stale policy, and coordinate precision.
+- Preserved legacy single-tracker configuration as an implicit `default` tracker.
+- Added tracker-aware CLI location sending and status output.
+- Added shared tracker registry and path/config resolvers for dashboard, per-tracker history, and map switching.
+
 
 ## [1.7.0] - 2027-01-01
 
