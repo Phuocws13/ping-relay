@@ -31,6 +31,14 @@
   let refreshTimer = null;
   let refreshInProgress = false;
   let toastTimer = null;
+  let historyEntries = [];
+  let historyTotalCount = 0;
+  let historyCursor = -1;
+  let historyLayer = null;
+  let historyCursorMarker = null;
+  let historyPlaybackTimer = null;
+  let historyFilterInitialized = false;
+  let historyFilterRetention = null;
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -84,6 +92,18 @@
     $("lastChecked").textContent = "—";
     $("activityList").innerHTML = '<div class="empty-activity">Sign in to view recent activity.</div>';
     currentStatus = null;
+    stopHistoryPlayback();
+    historyEntries = [];
+    historyTotalCount = 0;
+    historyCursor = -1;
+    historyFilterInitialized = false;
+    historyFilterRetention = null;
+    if (historyLayer && map) map.removeLayer(historyLayer);
+    if (historyCursorMarker && map) map.removeLayer(historyCursorMarker);
+    historyLayer = null;
+    historyCursorMarker = null;
+    $("locationHistorySection").hidden = true;
+    $("locationHistoryList").innerHTML = '<div class="empty-activity">Sign in to view location history.</div>';
     lastMapReportAt = null;
     lastMarkerState = null;
     if (map) {
@@ -270,28 +290,211 @@
     lastMarkerState = state;
   }
 
-  function renderLocationHistory(data) {
-    const section = $("locationHistorySection");
-    const entries = data.entries || [];
-    section.hidden = !data.enabled && entries.length === 0;
-    $("locationHistoryStatus").textContent = data.enabled
-      ? `Recording unique reports · automatic deletion after ${data.retention_days} day(s)`
-      : (entries.length ? "Collection is off. Existing saved reports remain until expiry or you clear them." : "History is disabled.");
-    $("clearLocationHistory").hidden = entries.length === 0;
-    const list = $("locationHistoryList");
-    if (!entries.length) {
-      list.innerHTML = '<div class="empty-activity">No location history recorded yet.</div>';
-      return;
-    }
-    list.innerHTML = entries.map((entry) => {
-      const label = escapeHtml(entry.device_name || "Tracker");
-      const coordinates = escapeHtml(entry.coordinates || "");
-      const timestamp = escapeHtml(entry.reported_display || entry.last_reported_at || "");
-      const mapUrl = escapeHtml(entry.map_url || "#");
-      return `<div class="activity-item location-history-item"><div class="activity-icon"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><div class="activity-copy"><strong>${label}</strong><span>${coordinates} · ${timestamp} · <a href="${mapUrl}" target="_blank" rel="noopener noreferrer">Map</a></span></div></div>`;
-    }).join("");
+  function dateInputValue(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return year + "-" + month + "-" + day;
   }
 
+  function initializeHistoryDates(retentionDays) {
+    const retention = Math.max(1, Math.min(14, Number(retentionDays) || 7));
+    if (historyFilterInitialized && historyFilterRetention === retention) return;
+    const today = new Date();
+    const start = new Date(today);
+    start.setDate(start.getDate() - (retention - 1));
+    $("historyFromInput").value = dateInputValue(start);
+    $("historyToInput").value = dateInputValue(today);
+    historyFilterInitialized = true;
+    historyFilterRetention = retention;
+  }
+
+  function historyRequestUrl() {
+    const params = new URLSearchParams();
+    const from = $("historyFromInput").value;
+    const to = $("historyToInput").value;
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const query = params.toString();
+    return "/api/location-history" + (query ? "?" + query : "");
+  }
+
+  function stopHistoryPlayback() {
+    if (historyPlaybackTimer !== null) {
+      window.clearInterval(historyPlaybackTimer);
+      historyPlaybackTimer = null;
+    }
+    const button = $("historyPlayButton");
+    if (button) {
+      button.textContent = "Play";
+      button.setAttribute("aria-pressed", "false");
+      button.title = "Play recorded reports in time order";
+    }
+  }
+
+  function setHistoryCursor(index, panToPoint = false) {
+    if (!historyEntries.length) return;
+    historyCursor = Math.max(0, Math.min(historyEntries.length - 1, Number(index) || 0));
+    const entry = historyEntries[historyCursor];
+    $("historyTimelineInput").max = String(Math.max(0, historyEntries.length - 1));
+    $("historyTimelineInput").value = String(historyCursor);
+    $("historyTimelineLabel").textContent = entry.reported_display || new Date(entry.last_reported_at).toLocaleString();
+
+    if (map && window.L) {
+      const position = [Number(entry.latitude), Number(entry.longitude)];
+      if (!historyCursorMarker) {
+        historyCursorMarker = L.circleMarker(position, {
+          radius: 8, color: "#ffffff", weight: 3, fillColor: "#2563eb",
+          fillOpacity: 1, className: "history-cursor-marker"
+        }).addTo(map);
+      } else {
+        historyCursorMarker.setLatLng(position);
+      }
+      if (panToPoint) {
+        map.flyTo(position, Math.max(map.getZoom(), Math.min(defaultMapZoom, 16)), {
+          animate: true, duration: 0.48
+        });
+      }
+    }
+
+    $("locationHistoryList").querySelectorAll("[data-history-index]").forEach((item) => {
+      item.classList.toggle("is-selected", Number(item.dataset.historyIndex) === historyCursor);
+    });
+  }
+
+  function drawHistoryRoute(fitBounds = false) {
+    if (!map || !window.L) return;
+    if (historyLayer) map.removeLayer(historyLayer);
+    historyLayer = null;
+    const points = historyEntries.map((entry) => [Number(entry.latitude), Number(entry.longitude)]);
+    if (!points.length) {
+      if (historyCursorMarker) map.removeLayer(historyCursorMarker);
+      historyCursorMarker = null;
+      return;
+    }
+
+    historyLayer = L.layerGroup().addTo(map);
+    const dark = document.documentElement.dataset.theme === "dark";
+    const routeColor = dark ? "#8ab4ff" : "#2563eb";
+    if (points.length > 1) {
+      L.polyline(points, {
+        color: routeColor, weight: 4, opacity: 0.82,
+        lineCap: "round", lineJoin: "round",
+        className: "history-route-line"
+      }).addTo(historyLayer);
+    }
+    L.circleMarker(points[0], {
+      radius: 5, color: "#ffffff", weight: 2, fillColor: "#16a34a",
+      fillOpacity: 1
+    }).bindTooltip("First report in this range").addTo(historyLayer);
+    if (points.length > 1) {
+      L.circleMarker(points[points.length - 1], {
+        radius: 5, color: "#ffffff", weight: 2, fillColor: "#2563eb",
+        fillOpacity: 1
+      }).bindTooltip("Latest report in this range").addTo(historyLayer);
+    }
+    if (historyCursor < 0 || historyCursor >= points.length) historyCursor = points.length - 1;
+    setHistoryCursor(historyCursor, false);
+
+    if (fitBounds) {
+      if (points.length > 1) {
+        map.fitBounds(L.latLngBounds(points).pad(0.14), {
+          maxZoom: defaultMapZoom, animate: true, duration: 0.55
+        });
+      } else {
+        map.setView(points[0], defaultMapZoom, { animate: true, duration: 0.45 });
+      }
+    }
+  }
+
+  function renderLocationHistory(data, options = {}) {
+    const section = $("locationHistorySection");
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const previousSelection = historyEntries[historyCursor]?.last_reported_at;
+    const unchanged = entries.length === historyEntries.length
+      && entries.every((entry, index) =>
+        entry.last_reported_at === historyEntries[index]?.last_reported_at
+        && Number(entry.latitude) === Number(historyEntries[index]?.latitude)
+        && Number(entry.longitude) === Number(historyEntries[index]?.longitude));
+    if (!unchanged) stopHistoryPlayback();
+
+    historyEntries = entries;
+    historyTotalCount = Number(data.total_count) || entries.length;
+    initializeHistoryDates(data.retention_days);
+
+    section.hidden = !data.enabled && entries.length === 0;
+    $("locationHistoryStatus").textContent = data.enabled
+      ? "Background collection on · checks every " + (data.refresh_seconds || 30) + "s · deletes after " + data.retention_days + " day(s)"
+      : (entries.length ? "Collection is off. Saved reports remain until expiry or you clear them." : "History is disabled.");
+    $("clearLocationHistory").hidden = entries.length === 0;
+
+    const summary = historyTotalCount > entries.length
+      ? "Showing " + entries.length.toLocaleString() + " of " + historyTotalCount.toLocaleString() + " matching reports"
+      : historyTotalCount.toLocaleString() + " report(s) in this date range";
+    $("historyRouteStats").textContent = summary;
+    $("historyPlayback").hidden = entries.length < 2;
+    $("historyTimelineInput").disabled = entries.length < 2;
+
+    if (!entries.length) {
+      $("locationHistoryList").innerHTML = '<div class="empty-activity">No reports in this date range. Try widening the dates or check whether the tracker has reported.</div>';
+      historyCursor = -1;
+      stopHistoryPlayback();
+      drawHistoryRoute(false);
+      return;
+    }
+
+    if (!unchanged) {
+      const visible = entries.slice(-30).reverse();
+      $("locationHistoryList").innerHTML = visible.map((entry) => {
+        const index = entries.indexOf(entry);
+        const coordinates = escapeHtml(entry.coordinates || "");
+        const timestamp = escapeHtml(entry.reported_display || entry.last_reported_at || "");
+        return '<button type="button" class="history-point" data-history-index="' + index
+          + '" aria-label="View report ' + (index + 1) + ': ' + coordinates + ', ' + timestamp + '">'
+          + '<span class="history-point-dot" aria-hidden="true"></span>'
+          + '<span class="history-point-copy"><strong>' + timestamp + '</strong><small>' + coordinates + '</small></span>'
+          + '<span class="history-point-action">View</span></button>';
+      }).join("");
+      const priorIndex = previousSelection
+        ? entries.findIndex((entry) => entry.last_reported_at === previousSelection)
+        : -1;
+      historyCursor = priorIndex >= 0 ? priorIndex : entries.length - 1;
+      $("historyTimelineInput").max = String(Math.max(0, entries.length - 1));
+      setHistoryCursor(historyCursor, false);
+      drawHistoryRoute(Boolean(options.fitBounds));
+    } else {
+      $("historyTimelineInput").max = String(Math.max(0, entries.length - 1));
+      if (historyCursor < 0) historyCursor = entries.length - 1;
+      setHistoryCursor(historyCursor, false);
+    }
+  }
+
+  async function reloadLocationHistory(fitBounds = false) {
+    const data = await api(historyRequestUrl());
+    renderLocationHistory(data, { fitBounds });
+  }
+
+  function toggleHistoryPlayback() {
+    if (historyEntries.length < 2) return;
+    if (historyPlaybackTimer !== null) {
+      stopHistoryPlayback();
+      return;
+    }
+    let next = historyCursor >= historyEntries.length - 1 ? 0 : Math.max(0, historyCursor);
+    setHistoryCursor(next, false);
+    const button = $("historyPlayButton");
+    button.textContent = "Pause";
+    button.setAttribute("aria-pressed", "true");
+    button.title = "Pause report playback";
+    historyPlaybackTimer = window.setInterval(() => {
+      if (next >= historyEntries.length - 1) {
+        stopHistoryPlayback();
+        return;
+      }
+      next += 1;
+      setHistoryCursor(next, false);
+    }, 850);
+  }
   function renderHistory(events) {
     const list = $("activityList");
     if (!events || !events.length) {
@@ -328,7 +531,7 @@
       const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
       let locationHistory;
       try {
-        locationHistory = await api("/api/location-history");
+        locationHistory = await api(historyRequestUrl());
       } catch (error) {
         if (error.message === "Unauthorized") throw error;
         locationHistory = { enabled: false, retention_days: 7, entries: [] };
@@ -393,6 +596,7 @@
     $("themeInput").value = themePreference;
     $("settingsError").textContent = "";
     $("settingsOverlay").classList.remove("hidden");
+    closeMoreMenu();
   }
 
   async function activateDashboard() {
@@ -404,7 +608,7 @@
       ]);
       let locationHistory;
       try {
-        locationHistory = await api("/api/location-history");
+        locationHistory = await api(historyRequestUrl());
       } catch (error) {
         if (error.message === "Unauthorized") throw error;
         locationHistory = { enabled: false, retention_days: 7, entries: [] };
@@ -431,6 +635,7 @@
         initMap();
         const report = currentStatus?.location?.report;
         if (map && report) updateMapMarker(report, currentStatus.location.state);
+        drawHistoryRoute(true);
         window.setTimeout(() => { if (authenticated && map) map.invalidateSize(); }, 120);
       });
     } catch (error) {
@@ -484,6 +689,37 @@
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
   $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
+  $("applyHistoryFilter").addEventListener("click", async () => {
+    const from = $("historyFromInput").value;
+    const to = $("historyToInput").value;
+    if (from && to && from > to) {
+      showToast("The start date must not be after the end date.", "error");
+      return;
+    }
+    const button = $("applyHistoryFilter");
+    button.disabled = true;
+    button.classList.add("is-loading");
+    try {
+      stopHistoryPlayback();
+      await reloadLocationHistory(true);
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    }
+  });
+  $("historyTimelineInput").addEventListener("input", () => {
+    stopHistoryPlayback();
+    setHistoryCursor(Number($("historyTimelineInput").value), false);
+  });
+  $("historyPlayButton").addEventListener("click", toggleHistoryPlayback);
+  $("locationHistoryList").addEventListener("click", (event) => {
+    const target = event.target.closest("[data-history-index]");
+    if (!target) return;
+    stopHistoryPlayback();
+    setHistoryCursor(Number(target.dataset.historyIndex), true);
+  });
   $("clearLocationHistory").addEventListener("click", async () => {
     if (!window.confirm("Permanently delete all saved location history?")) return;
     try {
@@ -610,6 +846,7 @@
     }
     const selector = $("themeInput");
     if (selector && selector.value !== themePreference) selector.value = themePreference;
+    drawHistoryRoute(false);
   }
 
   function setSidebarCollapsed(collapsed, persist = true) {
@@ -662,6 +899,50 @@
   }
   $("sidebarToggle").addEventListener("click", () => {
     setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
+  });
+
+  function openMoreMenu() {
+    const menu = $("moreMenu");
+    const button = $("moreMenuButton");
+    if (!menu.hidden) return;
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    window.requestAnimationFrame(() => menu.classList.add("is-open"));
+  }
+
+  function closeMoreMenu() {
+    const menu = $("moreMenu");
+    const button = $("moreMenuButton");
+    if (!menu || menu.hidden) return;
+    menu.classList.remove("is-open");
+    button.setAttribute("aria-expanded", "false");
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      if (!menu.classList.contains("is-open")) menu.hidden = true;
+    }, reduced ? 0 : 180);
+  }
+
+  $("moreMenuButton").addEventListener("click", () => {
+    if ($("moreMenu").hidden) openMoreMenu();
+    else closeMoreMenu();
+  });
+  $("menuSettings").addEventListener("click", () => {
+    closeMoreMenu();
+    $("settingsButton").click();
+  });
+  $("menuTheme").addEventListener("click", () => {
+    closeMoreMenu();
+    $("themeButton").click();
+  });
+  $("menuLock").addEventListener("click", () => {
+    closeMoreMenu();
+    $("lockButton").click();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!$("moreMenuContainer").contains(event.target)) closeMoreMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMoreMenu();
   });
   for (const eventName of ["pointerdown", "keydown", "touchstart"]) {
     document.addEventListener(eventName, resetInactivityTimer, { passive: true });
