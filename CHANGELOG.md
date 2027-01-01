@@ -2,6 +2,11 @@
 
 All notable project changes are recorded here.
 
+## [1.2.1] - 2027-01-01
+
+- Fixed the diagnostics `NameError` by importing the shared `resolve_project_path()` helper used to inspect the configured provider and log paths.
+- Kept the change limited to path resolution; no configuration format or runtime behavior was otherwise changed.
+
 ## [1.2.0] - 2027-01-01
 
 - Fixed the Settings-open error caused by a stale `closeMoreMenu()` call after the overflow menu was removed in v1.1.0; added a regression test.
