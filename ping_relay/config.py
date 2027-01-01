@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -48,6 +49,64 @@ def _require_mapping(parent: dict[str, Any], key: str) -> dict[str, Any]:
     return value
 
 
+def _validate_trackers(config: dict[str, Any]) -> None:
+    if "trackers" not in config:
+        return
+    entries = config["trackers"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 16:
+        raise ConfigError("trackers must be an array containing 1–16 tracker objects")
+    ids: set[str] = set()
+    files: set[str] = set()
+    enabled_count = 0
+    for index, tracker in enumerate(entries):
+        prefix = f"trackers[{index}]"
+        if not isinstance(tracker, dict):
+            raise ConfigError(f"{prefix} must be a JSON object")
+        tracker_id = tracker.get("id")
+        if not isinstance(tracker_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", tracker_id):
+            raise ConfigError(f"{prefix}.id must use 1–32 lowercase letters, numbers, hyphens, or underscores")
+        if tracker_id in ids:
+            raise ConfigError(f"Duplicate tracker ID: {tracker_id}")
+        ids.add(tracker_id)
+        name = tracker.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or any(ord(ch) < 32 for ch in name):
+            raise ConfigError(f"{prefix}.name must be 1–80 printable characters")
+        provider = tracker.get("provider", config["location"].get("provider", "json_file"))
+        if provider not in {"json_file", "findmy"}:
+            raise ConfigError(f"{prefix}.provider must be json_file or findmy")
+        enabled = tracker.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ConfigError(f"{prefix}.enabled must be true or false")
+        if enabled:
+            enabled_count += 1
+        file_value = tracker.get("file")
+        if file_value is None:
+            file_value = (config["location"].get("file", "data/current_location.json") if tracker_id == "default" else f"data/trackers/{tracker_id}/current_location.json")
+        if not isinstance(file_value, str) or not file_value.strip():
+            raise ConfigError(f"{prefix}.file must be a non-empty relative path")
+        file_path = Path(file_value)
+        if tracker_id != "default":
+            expected_prefix = ("data", "trackers", tracker_id)
+            if file_path.is_absolute() or ".." in file_path.parts or file_path.parts[:3] != expected_prefix:
+                raise ConfigError(f"{prefix}.file must stay inside data/trackers/{tracker_id}/")
+        elif file_path.is_absolute() or ".." in file_path.parts:
+            raise ConfigError(f"{prefix}.file must be a safe relative path for the default tracker")
+        normalized_file = file_path.as_posix()
+        if normalized_file in files:
+            raise ConfigError(f"Multiple trackers cannot share the same location file: {normalized_file}")
+        files.add(normalized_file)
+        max_age = tracker.get("max_age_minutes", config["location"].get("max_age_minutes", 360))
+        if isinstance(max_age, bool) or not isinstance(max_age, int) or not 1 <= max_age <= 10080:
+            raise ConfigError(f"{prefix}.max_age_minutes must be an integer from 1 to 10080")
+        stale_policy = tracker.get("stale_policy", config["location"].get("stale_policy", "warn"))
+        if stale_policy not in {"warn", "block"}:
+            raise ConfigError(f"{prefix}.stale_policy must be warn or block")
+        precision = tracker.get("coordinate_precision", config["location"].get("coordinate_precision", 6))
+        if isinstance(precision, bool) or not isinstance(precision, int) or not 0 <= precision <= 8:
+            raise ConfigError(f"{prefix}.coordinate_precision must be an integer from 0 to 8")
+    if enabled_count < 1:
+        raise ConfigError("At least one tracker must be enabled")
+
 def load_config(config_path: Path | None = None) -> tuple[dict[str, Any], Path]:
     path = config_path or (PROJECT_ROOT / "config.json")
     path = path.expanduser().resolve()
@@ -77,6 +136,7 @@ def load_config(config_path: Path | None = None) -> tuple[dict[str, Any], Path]:
         raise ConfigError("device.name must not be empty")
     if location.get("provider") not in {"json_file", "findmy"}:
         raise ConfigError("location.provider must be 'json_file' or 'findmy'")
+    _validate_trackers(config)
     if not isinstance(location.get("max_age_minutes", 360), int) or location.get("max_age_minutes", 360) <= 0:
         raise ConfigError("location.max_age_minutes must be a positive integer")
     if location.get("stale_policy", "warn") not in {"warn", "block"}:

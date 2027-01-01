@@ -15,6 +15,8 @@ from ping_relay.dashboard import (
     _append_activity,
     _backup_collection_worker,
     _collect_history_once,
+    _dashboard_settings_document,
+    _dashboard_status_payload,
     _format_report,
     _load_dashboard_settings,
     _public_settings,
@@ -570,6 +572,46 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('transform:translateY(calc(100% + 16px))', self.css)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
 
+
+    def test_dashboard_http_read_and_write_routes_keep_separate_methods(self):
+        get_start = self.server.index("def do_GET(self)")
+        post_start = self.server.index("def do_POST(self)")
+        get_handler = self.server[get_start:post_start]
+        post_handler = self.server[post_start:]
+        self.assertIn('if request_path == "/api/settings":', get_handler)
+        self.assertIn('_public_settings(shared["config"], requested_tracker)', get_handler)
+        self.assertNotIn("payload.get(", get_handler)
+        self.assertIn('if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}', post_handler)
+        self.assertIn("if not self._require_auth():", post_handler)
+        self.assertIn("payload = self._read_json()", post_handler)
+        self.assertIn("if not isinstance(payload, dict):", post_handler)
+        self.assertIn('if request_path == "/api/location-history/clear":', post_handler)
+        self.assertIn('if request_path == "/api/refresh":', post_handler)
+        self.assertIn('if request_path == "/api/settings":', post_handler)
+        self.assertIn('if payload.get("tracker_id") is None and len(list_trackers(current_config, include_disabled=False)) > 1:', post_handler)
+        self.assertIn('if requested_tracker is None and len(list_trackers(shared["config"], include_disabled=False)) > 1:', post_handler)
+
+    def test_multi_tracker_switcher_and_markers_are_wired_to_tracker_scoped_apis(self):
+        self.assertIn('id="trackerSwitcher"', self.html)
+        self.assertIn('id="trackerSelector"', self.html)
+        self.assertIn("function syncTrackerSelector(data)", self.javascript)
+        self.assertIn("function renderTrackerMarkers(entries)", self.javascript)
+        self.assertIn("trackerMarkers = new Map()", self.javascript)
+        self.assertIn('params.set("tracker_id", selectedTrackerId)', self.javascript)
+        self.assertIn('tracker_id: selectedTrackerId', self.javascript)
+        self.assertIn('api(settingsRequestUrl())', self.javascript)
+        self.assertIn(".tracker-switcher", self.css)
+        self.assertIn(".tracker-color-1", self.css)
+        self.assertIn('"trackers": tracker_results', self.server)
+        self.assertIn('tracker_history_path(root, current_config, selected["id"])', self.server)
+        self.assertIn('if payload.get("tracker_id") is None and len(list_trackers', self.server)
+
+    def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
+        self.assertIn("def _dashboard_status_payload(", self.server)
+        self.assertIn('"active_tracker_id": selected["id"]', self.server)
+        self.assertIn('"location": active_status', self.server)
+        self.assertIn('"trackers": tracker_results', self.server)
+        self.assertIn('from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, tracker_config, tracker_history_path', self.server)
 
     def test_diagnostics_ui_includes_non_sensitive_findmy_readiness(self):
         self.assertIn('diagnosticCard("Find My readiness"', self.javascript)

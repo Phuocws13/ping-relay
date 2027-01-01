@@ -24,7 +24,10 @@
   let currentStatus = null;
   let map = null;
   let mapLibraryPromise = null;
-  let marker = null;
+  const trackerMarkers = new Map();
+  const trackerMarkerTimes = new Map();
+  let selectedTrackerId = storageGet("localStorage", "pingrelay_active_tracker") || "";
+  let lastSelectedTrackerId = "";
   let searchMarker = null;
   let streetLayer = null;
   let satelliteLayer = null;
@@ -32,8 +35,6 @@
   let satelliteTileErrors = 0;
   let satelliteTileHasLoaded = false;
   let satelliteTileNoticeShown = false;
-  let lastMapReportAt = null;
-  let lastMarkerState = null;
   let refreshTimer = null;
   let refreshInProgress = false;
   let toastTimer = null;
@@ -137,13 +138,13 @@
     historyCursorMarker = null;
     $("locationHistorySection").hidden = true;
     $("locationHistoryList").innerHTML = '<div class="empty-activity">Sign in to view location history.</div>';
-    lastMapReportAt = null;
-    lastMarkerState = null;
     if (map) {
       try { map.remove(); } catch { /* A partially initialized map may already be removed. */ }
       map = null;
     }
-    marker = null;
+    trackerMarkers.clear();
+    trackerMarkerTimes.clear();
+    lastSelectedTrackerId = "";
     searchMarker = null;
     streetLayer = null;
     satelliteLayer = null;
@@ -283,6 +284,7 @@
   }
 
   function renderStatus(data) {
+    const entries = syncTrackerSelector(data);
     currentStatus = data;
     const location = data.location || {};
     const report = location.report;
@@ -297,10 +299,10 @@
       : report
         ? (location.state === "stale" ? "status-warning" : "status-online")
         : "status-idle";
-    $("deviceDot").className = `status-dot ${deviceStateClass}`;
+    $("deviceDot").className = "status-dot " + deviceStateClass;
 
     const [style, pillText] = freshnessStyle(location.state);
-    $("freshnessPill").className = `freshness-pill ${style}`;
+    $("freshnessPill").className = "freshness-pill " + style;
     $("freshnessPill").textContent = pillText;
 
     if (report) {
@@ -315,15 +317,14 @@
       $("googleMapsLink").hidden = false;
       $("mapBottomCard").hidden = false;
       $("mapBottomCoordinates").textContent = report.coordinates;
-      $("mapBottomAge").textContent = `Reported ${report.age_text}`;
+      $("mapBottomAge").textContent = "Reported " + report.age_text;
       $("mapBottomLink").href = report.map_url;
       $("mapEmptyState").hidden = true;
       $("locateButton").disabled = false;
       $("sendButton").disabled = !location.can_send;
       $("sendButtonSub").textContent = location.can_send
-        ? (location.state === "stale" ? "Send with a stale-location warning" : `Send to ${data.recipient_count} recipient(s)`)
+        ? (location.state === "stale" ? "Send with a stale-location warning" : "Send " + data.device_name + " to " + data.recipient_count + " recipient(s)")
         : (location.blocked_reason || "Sending is blocked by settings");
-      updateMapMarker(report, location.state);
     } else {
       $("locationHeadline").textContent = location.state === "unavailable"
         ? "Location source unavailable"
@@ -350,47 +351,81 @@
       $("sendButtonSub").textContent = location.state === "unavailable"
         ? "Unavailable until the source recovers"
         : "Waiting for a real location";
-      $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
-      if (marker && map) { map.removeLayer(marker); marker = null; }
-      lastMapReportAt = null;
-      lastMarkerState = null;
     }
+    renderTrackerMarkers(entries);
+
     const peekTitle = $("mobilePeekTitle");
     const peekSummary = $("mobilePeekSummary");
     if (report) {
       peekTitle.textContent = location.state === "stale" ? "Last known position" : (location.state === "test" ? "Test report" : "Latest location report");
-      peekSummary.textContent = "Reported " + report.age_text + " · Tap for details";
+      peekSummary.textContent = data.device_name + " · Reported " + report.age_text;
     } else {
       peekTitle.textContent = location.state === "unavailable" ? "Location source unavailable" : "Waiting for a report";
-      peekSummary.textContent = location.message || "Tap for tracker details and activity";
+      peekSummary.textContent = data.device_name + " · " + (location.message || "Tap for tracker details and activity");
     }
   }
 
-  function updateMapMarker(report, state = "available") {
+
+  function renderTrackerMarkers(entries) {
+    if (!map) return;
+    const visibleIds = new Set();
+    entries.forEach((entry, index) => {
+      const report = entry.location?.report;
+      if (!report) return;
+      visibleIds.add(entry.id);
+      updateMapMarker(report, entry.location.state, entry.id, index);
+    });
+    for (const [trackerId, layer] of trackerMarkers.entries()) {
+      if (!visibleIds.has(trackerId)) {
+        map.removeLayer(layer);
+        trackerMarkers.delete(trackerId);
+        trackerMarkerTimes.delete(trackerId);
+      }
+    }
+  }
+
+  function updateMapMarker(report, state = "available", trackerId = "default", colorIndex = 0) {
     if (!map) return;
     const latLng = [report.latitude, report.longitude];
+    const safeColorIndex = Math.abs(Number(colorIndex) || 0) % 6;
+    const colorClass = "tracker-color-" + safeColorIndex;
+    const statusClass = state === "stale" ? "stale" : state === "test" ? "test" : "";
+    const activeClass = trackerId === selectedTrackerId ? "is-active" : "is-secondary";
     const icon = L.divIcon({
       className: "custom-tracker-marker",
-      html: '<div class="tracker-pin ' + (state === "stale" ? "stale" : state === "test" ? "test" : "") + '"><span class="pin-pulse"></span></div>',
+      html: '<div class="tracker-pin ' + colorClass + " " + statusClass + " " + activeClass + '"><span class="pin-pulse"></span></div>',
       iconSize: [40, 48],
       iconAnchor: [20, 42]
     });
-    if (!marker) {
-      marker = L.marker(latLng, { icon, keyboard: true, title: "PingRelay last reported location" }).addTo(map);
-      marker.bindPopup(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
-      map.setView(latLng, defaultMapZoom, { animate: false });
-      lastMapReportAt = report.last_reported_at;
+    const title = report.device_name || trackerId;
+    const popup = "<strong>" + escapeHtml(title) + "</strong><br>"
+      + escapeHtml(report.coordinates) + "<br><small>"
+      + escapeHtml(report.last_reported_display) + "</small>";
+    let layer = trackerMarkers.get(trackerId);
+    if (!layer) {
+      layer = L.marker(latLng, { icon, keyboard: true, title: title + " last reported location" }).addTo(map);
+      layer.bindPopup(popup);
+      trackerMarkers.set(trackerId, layer);
     } else {
-      marker.setLatLng(latLng);
-      marker.setPopupContent(`<strong>${escapeHtml(report.device_name)}</strong><br>${escapeHtml(report.coordinates)}<br><small>${escapeHtml(report.last_reported_display)}</small>`);
-      if (lastMarkerState !== state) marker.setIcon(icon);
-      if (lastMapReportAt !== report.last_reported_at) {
-        map.flyTo(latLng, Math.max(map.getZoom(), defaultMapZoom), { animate: true, duration: 0.8 });
-        lastMapReportAt = report.last_reported_at;
-      }
+      layer.setLatLng(latLng);
+      layer.setPopupContent(popup);
+      layer.setIcon(icon);
     }
-    lastMarkerState = state;
+
+    const isSelected = trackerId === selectedTrackerId;
+    const changedSelection = isSelected && lastSelectedTrackerId !== trackerId;
+    const changedReport = isSelected && trackerMarkerTimes.get(trackerId) !== report.last_reported_at;
+    if (isSelected && (changedSelection || changedReport)) {
+      if (changedSelection || !lastSelectedTrackerId) {
+        map.setView(latLng, defaultMapZoom, { animate: false });
+      } else {
+        map.flyTo(latLng, Math.max(map.getZoom(), defaultMapZoom), { animate: true, duration: 0.8 });
+      }
+      lastSelectedTrackerId = trackerId;
+    }
+    trackerMarkerTimes.set(trackerId, report.last_reported_at);
   }
+
 
   function searchMapCoordinates(value) {
     const match = String(value || "").trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);
@@ -452,10 +487,62 @@
 
   function historyRequestUrl() {
     const params = new URLSearchParams();
+    if (selectedTrackerId) params.set("tracker_id", selectedTrackerId);
     if (historyAppliedFrom) params.set("from", historyAppliedFrom);
     if (historyAppliedTo) params.set("to", historyAppliedTo);
     const query = params.toString();
     return "/api/location-history" + (query ? "?" + query : "");
+  }
+
+  function settingsRequestUrl() {
+    return "/api/settings" + (selectedTrackerId ? "?tracker_id=" + encodeURIComponent(selectedTrackerId) : "");
+  }
+
+  function syncTrackerSelector(data) {
+    const entries = Array.isArray(data.trackers) ? data.trackers : [];
+    const selector = $("trackerSelector");
+    const switcher = $("trackerSwitcher");
+    const enabled = entries.filter((entry) => entry && entry.enabled !== false && entry.id);
+    switcher.hidden = enabled.length <= 1;
+    selector.replaceChildren();
+    for (const entry of enabled) {
+      const option = document.createElement("option");
+      option.value = String(entry.id);
+      option.textContent = String(entry.name || entry.id);
+      selector.appendChild(option);
+    }
+    const storedAvailable = enabled.some((entry) => entry.id === selectedTrackerId);
+    if (!storedAvailable) selectedTrackerId = data.active_tracker_id || enabled[0]?.id || "";
+    const active = enabled.find((entry) => entry.id === selectedTrackerId)
+      || enabled.find((entry) => entry.id === data.active_tracker_id)
+      || enabled[0];
+    if (active) {
+      selectedTrackerId = active.id;
+      selector.value = selectedTrackerId;
+      data.active_tracker_id = active.id;
+      data.device_name = active.name;
+      data.location = active.location || {};
+    }
+    if (selectedTrackerId) storageSet("localStorage", "pingrelay_active_tracker", selectedTrackerId);
+    return enabled;
+  }
+
+  function changeSelectedTracker(nextId) {
+    if (!nextId || nextId === selectedTrackerId) return;
+    selectedTrackerId = nextId;
+    storageSet("localStorage", "pingrelay_active_tracker", selectedTrackerId);
+    stopHistoryPlayback();
+    historyEntries = [];
+    historyTotalCount = 0;
+    historyCursor = -1;
+    historyFilterInitialized = false;
+    historyFilterRetention = null;
+    historyAppliedFrom = "";
+    historyAppliedTo = "";
+    $("historyFromInput").value = "";
+    $("historyToInput").value = "";
+    lastHistoryResponse = { enabled: false, retention_days: 7, refresh_seconds: 30, entries: [], total_count: 0 };
+    refreshDashboard(true, false);
   }
 
   function stopHistoryPlayback() {
@@ -630,6 +717,7 @@
     try {
       const params = new URLSearchParams();
       params.set("format", format);
+      if (selectedTrackerId) params.set("tracker_id", selectedTrackerId);
       if (historyAppliedFrom) params.set("from", historyAppliedFrom);
       if (historyAppliedTo) params.set("to", historyAppliedTo);
       const response = await fetch("/api/location-history/export?" + params.toString(), {
@@ -724,9 +812,10 @@
     const previousReportAt = currentStatus?.location?.report?.last_reported_at || null;
     try {
       const statusRequest = manual
-        ? api("/api/refresh", { method: "POST", body: JSON.stringify({}) })
+        ? api("/api/refresh", { method: "POST", body: JSON.stringify({ tracker_id: selectedTrackerId }) })
         : api("/api/status");
       const [status, history] = await Promise.all([statusRequest, api("/api/history")]);
+      syncTrackerSelector(status);
       let locationHistory;
       try {
         locationHistory = await api(historyRequestUrl());
@@ -955,7 +1044,7 @@
   }
 
   async function loadSettings() {
-    const result = await api("/api/settings");
+    const result = await api(settingsRequestUrl());
     const s = result.settings;
     $("deviceNameInput").value = s.device_name;
     $("timezoneInput").value = s.timezone;
@@ -982,6 +1071,7 @@
         api("/api/status"),
         api("/api/history")
       ]);
+      syncTrackerSelector(status);
       let locationHistory;
       try {
         locationHistory = await api(historyRequestUrl());
@@ -1009,8 +1099,7 @@
       loadMapLibrary().then(() => {
         if (!authenticated) return;
         initMap();
-        const report = currentStatus?.location?.report;
-        if (map && report) updateMapMarker(report, currentStatus.location.state);
+        if (map && currentStatus) renderTrackerMarkers(syncTrackerSelector(currentStatus));
         drawHistoryRoute(true);
         window.setTimeout(() => { if (authenticated && map) map.invalidateSize(); }, 120);
       });
@@ -1090,6 +1179,7 @@
     sheetDragStartY = null;
   });
   $("sheetGrabber").addEventListener("pointercancel", () => { sheetDragStartY = null; });
+  $("trackerSelector").addEventListener("change", () => changeSelectedTracker($("trackerSelector").value));
   $("mapSearchForm").addEventListener("submit", (event) => {
     event.preventDefault();
     searchMapCoordinates($("mapSearchInput").value);
@@ -1157,7 +1247,7 @@
   $("clearLocationHistory").addEventListener("click", async () => {
     if (!window.confirm("Permanently delete all saved location history?")) return;
     try {
-      await api("/api/location-history/clear", { method: "POST", body: JSON.stringify({}) });
+      await api("/api/location-history/clear", { method: "POST", body: JSON.stringify({ tracker_id: selectedTrackerId }) });
       showToast("Location history cleared", "success");
       await refreshDashboard(false);
     } catch (error) {
@@ -1187,6 +1277,7 @@
   $("sendButton").addEventListener("click", () => {
     if (!currentStatus?.location?.report || !currentStatus.location.can_send) return;
     const stale = currentStatus.location.state === "stale";
+    $("confirmTitle").textContent = "Send " + (currentStatus.device_name || "tracker") + " location email?";
     $("confirmMessage").textContent = stale
       ? `This report is old (${currentStatus.location.report.age_text}). It will be sent with a stale-location warning to ${currentStatus.recipient_count} configured recipient(s).`
       : `The latest available report (${currentStatus.location.report.age_text}) will be sent to ${currentStatus.recipient_count} configured recipient(s). Find My does not guarantee a live GPS update.`;
@@ -1198,7 +1289,7 @@
     button.disabled = true;
     button.textContent = "Sending…";
     try {
-      const result = await api("/api/send", { method: "POST", body: JSON.stringify({ action: "send" }) });
+      const result = await api("/api/send", { method: "POST", body: JSON.stringify({ action: "send", tracker_id: selectedTrackerId }) });
       $("confirmOverlay").classList.add("hidden");
       showToast(result.message || "Location email sent", "success");
       await refreshDashboard(false);
@@ -1233,6 +1324,7 @@
     $("settingsError").textContent = "";
     const recipients = $("recipientsInput").value.split(",").map((item) => item.trim()).filter(Boolean);
     const payload = {
+      tracker_id: selectedTrackerId,
       device_name: $("deviceNameInput").value.trim(),
       timezone: $("timezoneInput").value.trim(),
       max_age_minutes: Number($("maxAgeInput").value),

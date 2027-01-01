@@ -10,6 +10,18 @@
     "stale_policy": "warn",
     "coordinate_precision": 6
   },
+"trackers": [
+    {
+      "id": "default",
+      "name": "Apple Find My tracker (45297 / CM816)",
+      "provider": "json_file",
+      "file": "data/current_location.json",
+      "enabled": true,
+      "max_age_minutes": 360,
+      "stale_policy": "warn",
+      "coordinate_precision": 6
+    }
+  ],
   "email": {
     "sender": "your-address@gmail.com",
     "recipients": [

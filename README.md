@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.7.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.8.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -21,6 +21,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
+- Multiple tracker support with independent source files, report freshness policies, map markers, email selection, and location-history streams. Legacy single-tracker installations continue to work as the `default` tracker.
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX waypoints; GPX does not connect observations into an inferred route.
 - Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
@@ -116,7 +117,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.7.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.8.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -228,6 +229,48 @@ Open **Settings** in the dashboard to configure:
 
 The sender address and SMTP credentials are read-only in the dashboard. Change the sender in `config.json` and SMTP credentials in the protected `.env` file.
 
+## Multiple trackers
+
+PingRelay supports up to 16 tracker entries. Each tracker has a stable lowercase ID, display name, provider, independent JSON bridge file, freshness threshold, stale policy, and coordinate precision. The dashboard selector switches the detail panel and history stream, while the map can show the latest available marker for every enabled tracker. Email sending is explicitly scoped to the selected tracker.
+
+The existing `device` and `location` settings remain supported. When the top-level `trackers` array is absent, PingRelay automatically treats the existing configuration as one tracker with ID `default`; no config migration is required. The `default` tracker continues to use the existing `data/current_location.json` and `data/location_history.jsonl` paths.
+
+Example multi-tracker configuration (keep the existing top-level `device` and `location` blocks for compatibility):
+
+```json
+"trackers": [
+  {
+    "id": "default",
+    "name": "Main tracker",
+    "provider": "json_file",
+    "file": "data/current_location.json",
+    "enabled": true,
+    "max_age_minutes": 360,
+    "stale_policy": "warn",
+    "coordinate_precision": 6
+  },
+  {
+    "id": "spare",
+    "name": "Second tracker",
+    "provider": "json_file",
+    "file": "data/trackers/spare/current_location.json",
+    "enabled": true,
+    "max_age_minutes": 360,
+    "stale_policy": "warn",
+    "coordinate_precision": 6
+  }
+]
+```
+
+Each non-default tracker must keep its JSON bridge under its own `data/trackers/ID/` directory. Create that directory with owner-only permissions (`mkdir -p data/trackers/spare && chmod 700 data/trackers data/trackers/spare`). Do not point two trackers at the same file. The Find My provider is still not implemented; selecting `provider: "findmy"` shows an unavailable status rather than fabricating a location.
+
+For manual email delivery with more than one tracker, specify the tracker ID:
+
+```bash
+./ping-relay send --tracker default
+./ping-relay send --tracker spare
+```
+
 ## Location bridge format
 
 Until a verified Find My adapter is available, the configured `json_file` provider reads `data/current_location.json`.
@@ -302,7 +345,7 @@ The Apple Find My integration for the selected 45297 / CM816 accessory remains a
 
 Run `./ping-relay findmy-check` to inspect the locally installed optional FindMy.py package version. This is deliberately a **local-only preflight**: it does not load `.env`, sign in to Apple, contact Apple servers, inspect account/session files, or read accessory key material. The authenticated Diagnostics panel shows the same non-sensitive readiness summary.
 
-As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. That release has a reported Apple token/report-fetch compatibility issue tracked upstream, and the proposed fix has not yet merged. PingRelay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [upstream issue #278](https://github.com/malmeloo/FindMy.py/issues/278) and [upstream fix PR #279](https://github.com/malmeloo/FindMy.py/pull/279).
+As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. Upstream issue #278 was closed on October 25, 2026 after working report-fetch examples were demonstrated with macOS/iOS-provenance Anisette sessions; this does not mean every Linux provisioning path is fixed. The proposed macOS Anisette integration remains open in [PR #279](https://github.com/malmeloo/FindMy.py/pull/279). More importantly for a fresh Raspberry Pi setup, [issue #286](https://github.com/malmeloo/FindMy.py/issues/286) reports new local Anisette provisioning failures and failed remote-Anisette login attempts. That report says previously provisioned sessions may still work, so **do not delete an existing FindMy.py account/session file or Anisette state as a troubleshooting step**. PingRelay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [issue #278](https://github.com/malmeloo/FindMy.py/issues/278), [PR #279](https://github.com/malmeloo/FindMy.py/pull/279), and [issue #286](https://github.com/malmeloo/FindMy.py/issues/286).
 
 Research references:
 - https://github.com/malmeloo/FindMy.py
