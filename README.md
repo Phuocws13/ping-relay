@@ -18,7 +18,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
-- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX.
+- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX waypoints; GPX does not connect observations into an inferred route.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
@@ -47,7 +47,7 @@ PingRelay map dashboard + authenticated API
 Raspberry Pi Zero 2 W
 ```
 
-The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Straight line segments connect observed reports only; PingRelay does not infer the path taken between reports. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
+The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Straight line segments connect observed reports only; PingRelay does not infer the path taken between reports. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. GPX exports independent waypoints, not a continuous track. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 
 **Refresh does not force Apple Find My, nearby Apple devices, or the accessory to create a new location report.** Find My is a crowdsourced network, and reports can be delayed or unavailable.
 
@@ -194,7 +194,7 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 
 ## Versions
 
-- **0.9.0** — Authenticated CSV and GPX exports for the selected location-history date range, with safer metadata encoding and export tests.
+- **0.9.0** — Authenticated CSV and GPX-waypoint exports for the selected location-history date range, with safer metadata encoding and export tests.
 
 - **0.8.0** — Date-filtered location-history explorer with a route polyline, report-point selection, timeline playback, and a polished accessible motion system.
 - **0.7.0** — Background location-history collection while the service is running, independent of browser activity; uses the configured automatic-refresh interval and remains opt-in.
