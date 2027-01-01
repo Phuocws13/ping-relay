@@ -1468,3 +1468,7 @@ button, input, textarea, select {
   .tracker-switcher { min-width:105px; max-width:150px; flex:0 1 150px; min-height:35px; padding:2px 8px; }
   .tracker-switcher select { height:29px; font-size:11px; }
 }
+
+/* Status states take precedence over the per-tracker palette. */
+.tracker-pin.stale:before { background:#d28a22 !important; }
+.tracker-pin.test:before { background:#8b5cf6 !important; }
