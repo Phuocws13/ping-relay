@@ -1268,6 +1268,57 @@ def run_dashboard(
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
             if request_path == "/api/settings":
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                requested_tracker = query.get("tracker_id", [None])[0]
+                with shared["lock"]:
+                    try:
+                        settings_payload = _public_settings(shared["config"], requested_tracker)
+                    except ValueError as exc:
+                        self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                        return
+                self._reply(200, {"ok": True, "settings": settings_payload})
+                return
+            self._reply(404, {"ok": False, "error": "not_found"})
+
+        def do_POST(self) -> None:
+            request_path = urlsplit(self.path).path
+            if request_path == "/api/login":
+                self._login()
+                return
+            if request_path == "/api/logout":
+                if not self._require_auth():
+                    return
+                self._logout()
+                return
+            if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}:
+                self._reply(404, {"ok": False, "error": "not_found"})
+                return
+            if not self._require_auth():
+                return
+
+            try:
+                payload = self._read_json()
+            except ValueError as exc:
+                self._reply(400, {"ok": False, "error": str(exc)})
+                return
+
+            if request_path == "/api/location-history/clear":
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    selected = get_tracker(current_config, payload.get("tracker_id") if isinstance(payload, dict) else None)
+                    selected_history_path = tracker_history_path(root, current_config, selected["id"])
+                    with shared["history_lock"]:
+                        clear_location_history(selected_history_path)
+                    self._reply(200, {"ok": True, "tracker_id": selected["id"], "message": "location_history_cleared"})
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                except OSError:
+                    logger.exception("Could not clear private location history")
+                    self._reply(500, {"ok": False, "error": "location_history_clear_failed"})
+                return
+
+            if request_path == "/api/settings":
                 try:
                     requested_tracker = payload.get("tracker_id") if isinstance(payload, dict) else None
                     clean_payload = {key: value for key, value in payload.items() if key != "tracker_id"} if isinstance(payload, dict) else payload
