@@ -15,6 +15,8 @@ from ping_relay.dashboard import (
     _append_activity,
     _backup_collection_worker,
     _collect_history_once,
+    _dashboard_settings_document,
+    _dashboard_status_payload,
     _format_report,
     _load_dashboard_settings,
     _public_settings,
@@ -570,6 +572,28 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('transform:translateY(calc(100% + 16px))', self.css)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
 
+
+    def test_multi_tracker_switcher_and_markers_are_wired_to_tracker_scoped_apis(self):
+        self.assertIn('id="trackerSwitcher"', self.html)
+        self.assertIn('id="trackerSelector"', self.html)
+        self.assertIn("function syncTrackerSelector(data)", self.javascript)
+        self.assertIn("function renderTrackerMarkers(entries)", self.javascript)
+        self.assertIn("trackerMarkers = new Map()", self.javascript)
+        self.assertIn('params.set("tracker_id", selectedTrackerId)', self.javascript)
+        self.assertIn('tracker_id: selectedTrackerId', self.javascript)
+        self.assertIn('api(settingsRequestUrl())', self.javascript)
+        self.assertIn(".tracker-switcher", self.css)
+        self.assertIn(".tracker-color-1", self.css)
+        self.assertIn('"trackers": tracker_results' if False else '"trackers": tracker_results', self.server)
+        self.assertIn('tracker_history_path(root, current_config, selected["id"])', self.server)
+        self.assertIn('if payload.get("tracker_id") is None and len(list_trackers', self.server)
+
+    def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
+        self.assertIn("def _dashboard_status_payload(", self.server)
+        self.assertIn('"active_tracker_id": selected["id"]', self.server)
+        self.assertIn('"location": active_status', self.server)
+        self.assertIn('"trackers": tracker_results', self.server)
+        self.assertIn('from .trackers import get_tracker, list_trackers, tracker_config, tracker_history_path', self.server)
 
     def test_diagnostics_ui_includes_non_sensitive_findmy_readiness(self):
         self.assertIn('diagnosticCard("Find My readiness"', self.javascript)
