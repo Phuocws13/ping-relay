@@ -22,6 +22,7 @@ from .logging_setup import setup_logging
 from .models import LocationError, LocationReport
 from .dashboard import hash_dashboard_password, run_dashboard
 from .providers.json_file import JsonFileProvider, write_location_file
+from .trackers import get_tracker, list_trackers, tracker_config
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -41,7 +42,8 @@ def _parser() -> argparse.ArgumentParser:
     test_email = commands.add_parser("test-email", help="Send a clearly labelled test email using simulated data")
     test_email.add_argument("--confirm", action="store_true", help="Required confirmation that the message uses fake coordinates")
 
-    send = commands.add_parser("send", help="Retrieve the configured location report and send an email")
+    send = commands.add_parser("send", help="Retrieve a tracker report and send an email")
+    send.add_argument("--tracker", help="Tracker ID (required when multiple trackers are configured)")
     send.add_argument("--force-stale", action="store_true", help="Override stale-location blocking; use only after reviewing the age")
 
     commands.add_parser("status", help="Show non-sensitive service readiness")
@@ -88,8 +90,9 @@ def _test_report(config: dict) -> LocationReport:
     )
 
 
-def _get_report(config: dict, root: Path) -> LocationReport:
-    provider = get_provider(config, root)
+def _get_report(config: dict, root: Path, tracker_id: str | None = None) -> LocationReport:
+    scoped = tracker_config(config, tracker_id)
+    provider = get_provider(scoped, root)
     return provider.get_location()
 
 
@@ -203,6 +206,9 @@ def _print_status(config: dict, root: Path) -> None:
     webhook = config["webhook"]
     print(f"PingRelay {__version__}")
     print(f"Location provider: {provider_state}")
+    for tracker in list_trackers(config, include_disabled=True):
+        state = "enabled" if tracker["enabled"] else "disabled"
+        print("Tracker {}: {} ({}; {})".format(tracker["id"], tracker["name"], state, tracker["provider"]))
     sender = str(config['email'].get('sender', '')).lower()
     recipients = [str(item).lower() for item in config['email'].get('recipients', [])]
     placeholders = (not sender or sender.endswith('@example.com') or sender.startswith('your-')
@@ -417,11 +423,18 @@ def _run(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "send":
-        report = _get_report(config, root)
+        try:
+            selected = get_tracker(config, args.tracker)
+        except ValueError as exc:
+            raise LocationError(str(exc)) from exc
+        if args.tracker is None and len(list_trackers(config, include_disabled=False)) > 1:
+            raise LocationError("Multiple trackers are configured. Specify one with --tracker TRACKER_ID.")
+        scoped_config = tracker_config(config, selected["id"])
+        report = _get_report(config, root, selected["id"])
         if report.is_test:
             raise LocationError("Refusing to email a simulated TEST report as a real tracker location.")
-        send_location_email(report, config, root, logger, force_stale=args.force_stale)
-        print("Location email sent successfully.")
+        send_location_email(report, scoped_config, root, logger, force_stale=args.force_stale)
+        print("Location email sent successfully for {}.".format(selected["name"]))
         return 0
 
     if args.command == "serve":
