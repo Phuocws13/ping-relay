@@ -9,6 +9,7 @@ from typing import Any
 
 _ALLOWED_RETENTION_DAYS = {1, 3, 7, 14}
 _MAX_HISTORY_ENTRIES = 20000
+_MAX_QUERY_POINTS = 1500
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -104,19 +105,51 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
     return len(entries)
 
 
-def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
-                          now: datetime | None = None) -> list[dict[str, Any]]:
+def query_location_history(path: Path, retention_days: int = 7,
+                           start_time: datetime | None = None,
+                           end_time: datetime | None = None,
+                           limit: int = _MAX_QUERY_POINTS,
+                           now: datetime | None = None) -> tuple[list[dict[str, Any]], int]:
+    """Return chronologically ordered points in [start_time, end_time), plus the full match count."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= _MAX_QUERY_POINTS:
+        raise ValueError(f"History query limit must be between 1 and {_MAX_QUERY_POINTS}")
+
+    if start_time is not None and (start_time.tzinfo is None or start_time.utcoffset() is None):
+        raise ValueError("History start time must include a time zone")
+    if end_time is not None and (end_time.tzinfo is None or end_time.utcoffset() is None):
+        raise ValueError("History end time must include a time zone")
+    start = start_time.astimezone(timezone.utc) if start_time is not None else None
+    end = end_time.astimezone(timezone.utc) if end_time is not None else None
+    if start is not None and end is not None and start >= end:
+        raise ValueError("History start time must be earlier than its end time")
+
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     try:
         original_count = len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
     except UnicodeDecodeError as exc:
         raise ValueError("Location history file is not valid UTF-8") from exc
     entries = _load_recent(path, retention_days, current)
-    # Rewrite only when expired, invalid, or over-limit entries were actually removed.
-    # Ordinary dashboard polls should not cause repeated SD-card writes.
     if path.exists() and len(entries) != original_count:
         _atomic_write(path, entries)
-    return list(reversed(entries[-max(1, min(500, limit)):]))
+
+    filtered: list[dict[str, Any]] = []
+    for entry in entries:
+        timestamp = _parse_time(entry.get("last_reported_at"))
+        if timestamp is None or (start is not None and timestamp < start) or (end is not None and timestamp >= end):
+            continue
+        filtered.append(entry)
+    filtered.sort(key=lambda item: (
+        _parse_time(item.get("last_reported_at")) or datetime.min.replace(tzinfo=timezone.utc),
+        _parse_time(item.get("recorded_at")) or datetime.min.replace(tzinfo=timezone.utc),
+    ))
+    total_count = len(filtered)
+    return filtered[-limit:], total_count
+
+
+def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
+                          now: datetime | None = None) -> list[dict[str, Any]]:
+    entries, _ = query_location_history(path, retention_days, limit=limit, now=now)
+    return list(reversed(entries))
 
 
 def clear_location_history(path: Path) -> None:
