@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .models import LocationError
+from .history import clear_location_history, read_location_history, record_location_report
 
 
 
@@ -141,6 +142,26 @@ def _activity_path(root: Path, config: dict[str, Any]) -> Path:
     return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
 
 
+def _location_history_path(root: Path, config: dict[str, Any]) -> Path:
+    raw = str(config.get("dashboard", {}).get("location_history_file", "data/location_history.jsonl"))
+    candidate = Path(raw).expanduser()
+    return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+
+
+def _record_history_if_enabled(status: dict[str, Any], config: dict[str, Any], path: Path,
+                               history_lock: Any, logger: logging.Logger) -> None:
+    dashboard = config.get("dashboard", {})
+    report = status.get("report")
+    if not dashboard.get("history_enabled", False) or not report or report.get("is_test", False):
+        return
+    retention = int(dashboard.get("history_retention_days", 7))
+    try:
+        with history_lock:
+            record_location_report(path, report, retention)
+    except (OSError, ValueError):
+        logger.exception("Could not update private location history")
+
+
 def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = False) -> dict[str, Any]:
     timezone_name = str(config.get("timezone", "Asia/Ho_Chi_Minh"))
     checked_at = datetime.now(ZoneInfo(timezone_name)).isoformat()
@@ -193,10 +214,19 @@ def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = Fal
         "is_stale": bool(freshness["is_stale"]),
         "source": report.source,
     }
+    if report.is_test:
+        return {
+            "state": "test",
+            "message": "SIMULATED TEST DATA — this is not the tracker's location. Email sending is disabled.",
+            "report": {**payload, "is_test": True},
+            "can_send": False,
+            "blocked_reason": "This is simulated TEST data and cannot be sent as a real location.",
+            "checked_at": checked_at,
+        }
     return {
         "state": "stale" if freshness["is_stale"] else "available",
         "message": freshness["status_message"],
-        "report": payload,
+        "report": {**payload, "is_test": False},
         "can_send": not stale_blocked,
         "blocked_reason": "The report exceeds the configured age limit and stale_policy is set to block." if stale_blocked else None,
         "checked_at": checked_at,
@@ -214,6 +244,8 @@ def _public_settings(config: dict[str, Any]) -> dict[str, Any]:
         "coordinate_precision": int(location.get("coordinate_precision", 6)),
         "refresh_seconds": int(dashboard.get("refresh_seconds", 30)),
         "map_zoom": int(dashboard.get("map_zoom", 15)),
+        "history_enabled": bool(dashboard.get("history_enabled", False)),
+        "history_retention_days": int(dashboard.get("history_retention_days", 7)),
         "sender": str(email.get("sender", "")),
         "recipients": list(email.get("recipients", [])),
         "subject": str(email.get("subject", "PingRelay Location — {device_name}")),
@@ -225,6 +257,7 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
     allowed_fields = {
         "device_name", "timezone", "max_age_minutes", "stale_policy",
         "coordinate_precision", "refresh_seconds", "map_zoom", "recipients", "subject",
+        "history_enabled", "history_retention_days",
     }
     unknown_fields = set(payload) - allowed_fields
     if unknown_fields:
@@ -276,6 +309,18 @@ def _validate_settings_update(config: dict[str, Any], payload: Any) -> dict[str,
         if isinstance(value, bool) or not isinstance(value, int) or not 3 <= value <= 19:
             raise ValueError("Default map zoom must be an integer from 3 to 19")
         updated.setdefault("dashboard", {})["map_zoom"] = value
+
+    if "history_enabled" in payload:
+        value = payload["history_enabled"]
+        if not isinstance(value, bool):
+            raise ValueError("Location history enabled must be true or false")
+        updated.setdefault("dashboard", {})["history_enabled"] = value
+
+    if "history_retention_days" in payload:
+        value = payload["history_retention_days"]
+        if isinstance(value, bool) or value not in {1, 3, 7, 14}:
+            raise ValueError("Location history retention must be 1, 3, 7, or 14 days")
+        updated.setdefault("dashboard", {})["history_retention_days"] = value
 
     if "recipients" in payload:
         value = payload["recipients"]
@@ -378,12 +423,14 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
         "sessions": {},
         "login_failures": {},
         "lock": threading.RLock(),
+        "history_lock": threading.Lock(),
     }
     activity_path = _activity_path(root, config)
+    location_history_path = _location_history_path(root, config)
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PingRelay/0.5"
+        server_version = "PingRelay/0.6"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -593,10 +640,11 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 with shared["lock"]:
                     current_config = shared["config"]
                     status = _format_report(current_config, root)
+                    _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
                     payload = {
                         "ok": True,
                         "service": "online",
-                        "version": "0.5.0",
+                        "version": "0.6.0",
                         "device_name": current_config["device"]["name"],
                         "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                         "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -611,6 +659,25 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 return
             if request_path == "/api/history":
                 self._reply(200, {"ok": True, "events": _read_activity(activity_path)})
+                return
+            if request_path == "/api/location-history":
+                with shared["lock"]:
+                    current_config = shared["config"]
+                dashboard_settings = current_config.get("dashboard", {})
+                enabled = bool(dashboard_settings.get("history_enabled", False))
+                retention = int(dashboard_settings.get("history_retention_days", 7))
+                try:
+                    entries = read_location_history(location_history_path, retention)
+                    for entry in entries:
+                        entry["coordinates"] = f"{float(entry['latitude']):.6f}, {float(entry['longitude']):.6f}"
+                        entry["map_url"] = google_maps_url(float(entry["latitude"]), float(entry["longitude"]), 6)
+                        entry["reported_display"] = datetime.fromisoformat(entry["last_reported_at"]).astimezone(
+                            ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                        ).strftime("%d %b %Y, %H:%M:%S %Z")
+                    self._reply(200, {"ok": True, "enabled": enabled, "retention_days": retention, "entries": entries})
+                except (OSError, ValueError):
+                    logger.exception("Could not read private location history")
+                    self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
             if request_path == "/api/settings":
                 with shared["lock"]:
@@ -628,7 +695,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                     return
                 self._logout()
                 return
-            if request_path not in {"/api/send", "/api/settings", "/api/refresh", legacy_send_path}:
+            if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}:
                 self._reply(404, {"ok": False, "error": "not_found"})
                 return
             if not self._require_auth():
@@ -638,6 +705,16 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 payload = self._read_json()
             except ValueError as exc:
                 self._reply(400, {"ok": False, "error": str(exc)})
+                return
+
+            if request_path == "/api/location-history/clear":
+                try:
+                    with shared["history_lock"]:
+                        clear_location_history(location_history_path)
+                    self._reply(200, {"ok": True, "message": "location_history_cleared"})
+                except OSError:
+                    logger.exception("Could not clear private location history")
+                    self._reply(500, {"ok": False, "error": "location_history_clear_failed"})
                 return
 
             if request_path == "/api/settings":
@@ -652,6 +729,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                             "coordinate_precision": updated["location"].get("coordinate_precision", 6),
                             "refresh_seconds": updated.get("dashboard", {}).get("refresh_seconds", 30),
                             "map_zoom": updated.get("dashboard", {}).get("map_zoom", 15),
+                            "history_enabled": bool(updated.get("dashboard", {}).get("history_enabled", False)),
+                            "history_retention_days": int(updated.get("dashboard", {}).get("history_retention_days", 7)),
                             "recipients": updated["email"].get("recipients", []),
                             "subject": updated["email"].get("subject", "PingRelay Location — {device_name}"),
                         }
@@ -667,6 +746,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 with shared["lock"]:
                     current_config = shared["config"]
                 status = _format_report(current_config, root, force_refresh=True)
+                _record_history_if_enabled(status, current_config, location_history_path, shared["history_lock"], logger)
                 checked_at = status.get("checked_at") or datetime.now(
                     ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
                 ).isoformat()
@@ -694,7 +774,7 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 self._reply(200, {
                     "ok": True,
                     "service": "online",
-                    "version": "0.5.0",
+                    "version": "0.6.0",
                     "device_name": current_config["device"]["name"],
                     "timezone": current_config.get("timezone", "Asia/Ho_Chi_Minh"),
                     "recipient_count": len(current_config["email"].get("recipients", [])),
@@ -723,6 +803,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
 
             try:
                 report = get_provider(current_config, root).get_location()
+                if report.is_test:
+                    raise LocationError("Simulated TEST reports cannot be emailed as a real tracker location.")
                 send_location_email(report, current_config, root, logger)
                 timestamp = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
                 try:

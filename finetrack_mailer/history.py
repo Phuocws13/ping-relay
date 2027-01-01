@@ -30,7 +30,7 @@ def _atomic_write(path: Path, entries: list[dict[str, Any]]) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             for entry in entries:
-                stream.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\\n")
+                stream.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, 0o600)
