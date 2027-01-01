@@ -1351,8 +1351,10 @@ def run_dashboard(
                 current_config = copy.deepcopy(shared["config"])
                 scoped_config = tracker_config(current_config, selected["id"])
 
+            ensure_tracker_storage_safe(root, current_config, selected["id"])
+
             attempt_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
-            _record_email_attempt(shared, attempt_at, "sending", "Sending tracker location email.")
+            _record_email_attempt(shared, attempt_at, "sending", "Sending " + selected["name"] + " location email.")
             try:
                 report = get_provider(scoped_config, root).get_location()
                 if report.is_test:
@@ -1363,17 +1365,17 @@ def run_dashboard(
                     _append_activity(activity_path, {
                         "timestamp": timestamp,
                         "kind": "success",
-                        "title": "Location email sent",
-                        "detail": f"Delivered to {len(current_config['email'].get('recipients', []))} recipient(s)",
+                        "title": "Location email sent: " + selected["name"],
+                        "detail": f"Tracker {selected['id']} · delivered to {len(current_config['email'].get('recipients', []))} recipient(s)",
                     })
                 except OSError:
                     logger.exception("Email sent, but dashboard activity could not be written")
                 _record_email_attempt(
                     shared, timestamp, "sent",
-                    f"Delivered to {len(current_config['email'].get('recipients', []))} configured recipient(s).",
+                    f"{selected['name']} delivered to {len(current_config['email'].get('recipients', []))} configured recipient(s).",
                 )
-                logger.info("PingRelay dashboard-triggered location email sent")
-                self._reply(200, {"ok": True, "message": "Location email sent successfully"})
+                logger.info("PingRelay dashboard-triggered location email sent for tracker %s", selected["id"])
+                self._reply(200, {"ok": True, "message": "Location email sent successfully for " + selected["name"]})
             except LocationError as exc:
                 failed_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
                 _record_email_attempt(shared, failed_at, "not_sent", str(exc)[:180])
@@ -1381,8 +1383,8 @@ def run_dashboard(
                     _append_activity(activity_path, {
                         "timestamp": datetime.now().astimezone().isoformat(),
                         "kind": "warning",
-                        "title": "Location email not sent",
-                        "detail": str(exc)[:180],
+                        "title": "Location email not sent: " + selected["name"],
+                        "detail": ("Tracker " + selected["id"] + " · " + str(exc))[:180],
                     })
                 except OSError:
                     logger.exception("Could not record failed location request in dashboard activity")
@@ -1395,8 +1397,8 @@ def run_dashboard(
                     _append_activity(activity_path, {
                         "timestamp": datetime.now().astimezone().isoformat(),
                         "kind": "error",
-                        "title": "Email delivery failed",
-                        "detail": f"{exc.__class__.__name__}: {str(exc)[:140]}",
+                        "title": "Email delivery failed: " + selected["name"],
+                        "detail": "Tracker " + selected["id"] + " · " + exc.__class__.__name__ + ": " + str(exc)[:120],
                     })
                 except OSError:
                     logger.exception("Could not record failed email delivery in dashboard activity")
