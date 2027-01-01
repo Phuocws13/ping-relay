@@ -39,6 +39,9 @@
   let historyPlaybackTimer = null;
   let historyFilterInitialized = false;
   let historyFilterRetention = null;
+  let historyAppliedFrom = "";
+  let historyAppliedTo = "";
+  let lastHistoryResponse = { enabled: false, retention_days: 7, refresh_seconds: 30, entries: [], total_count: 0 };
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -98,6 +101,9 @@
     historyCursor = -1;
     historyFilterInitialized = false;
     historyFilterRetention = null;
+    historyAppliedFrom = "";
+    historyAppliedTo = "";
+    lastHistoryResponse = { enabled: false, retention_days: 7, refresh_seconds: 30, entries: [], total_count: 0 };
     if (historyLayer && map) map.removeLayer(historyLayer);
     if (historyCursorMarker && map) map.removeLayer(historyCursorMarker);
     historyLayer = null;
@@ -305,16 +311,16 @@
     start.setDate(start.getDate() - (retention - 1));
     $("historyFromInput").value = dateInputValue(start);
     $("historyToInput").value = dateInputValue(today);
+    historyAppliedFrom = $("historyFromInput").value;
+    historyAppliedTo = $("historyToInput").value;
     historyFilterInitialized = true;
     historyFilterRetention = retention;
   }
 
   function historyRequestUrl() {
     const params = new URLSearchParams();
-    const from = $("historyFromInput").value;
-    const to = $("historyToInput").value;
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
+    if (historyAppliedFrom) params.set("from", historyAppliedFrom);
+    if (historyAppliedTo) params.set("to", historyAppliedTo);
     const query = params.toString();
     return "/api/location-history" + (query ? "?" + query : "");
   }
@@ -420,6 +426,7 @@
 
     historyEntries = entries;
     historyTotalCount = Number(data.total_count) || entries.length;
+    lastHistoryResponse = { ...data, entries };
     initializeHistoryDates(data.retention_days);
 
     section.hidden = !data.enabled && entries.length === 0;
@@ -429,9 +436,9 @@
     $("clearLocationHistory").hidden = entries.length === 0;
 
     const summary = historyTotalCount > entries.length
-      ? "Showing " + entries.length.toLocaleString() + " of " + historyTotalCount.toLocaleString() + " matching reports"
+      ? "Showing latest " + entries.length.toLocaleString() + " of " + historyTotalCount.toLocaleString() + " matching reports"
       : historyTotalCount.toLocaleString() + " report(s) in this date range";
-    $("historyRouteStats").textContent = summary;
+    $("historyRouteStats").textContent = entries.length > 30 ? summary + " · latest 30 listed below" : summary;
     $("historyPlayback").hidden = entries.length < 2;
     $("historyTimelineInput").disabled = entries.length < 2;
 
@@ -534,7 +541,7 @@
         locationHistory = await api(historyRequestUrl());
       } catch (error) {
         if (error.message === "Unauthorized") throw error;
-        locationHistory = { enabled: false, retention_days: 7, entries: [] };
+        locationHistory = lastHistoryResponse;
         if (showErrors) showToast("Location history is temporarily unavailable.", "error");
       }
       renderStatus(status);
@@ -611,7 +618,7 @@
         locationHistory = await api(historyRequestUrl());
       } catch (error) {
         if (error.message === "Unauthorized") throw error;
-        locationHistory = { enabled: false, retention_days: 7, entries: [] };
+        locationHistory = lastHistoryResponse;
       }
       if (!authenticated) return;
 
@@ -696,6 +703,8 @@
       showToast("The start date must not be after the end date.", "error");
       return;
     }
+    historyAppliedFrom = from;
+    historyAppliedTo = to;
     const button = $("applyHistoryFilter");
     button.disabled = true;
     button.classList.add("is-loading");
