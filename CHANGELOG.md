@@ -4,7 +4,7 @@ All notable project changes are recorded here.
 
 ## [0.9.0] - 2027-01-01
 
-- Added authenticated CSV and GPX exports using the selected history date range.
+- Added authenticated CSV and GPX-waypoint exports using the selected history date range; GPX points remain independent observations, not a continuous route.
 - Added UTC timestamp serialization, safe GPX XML escaping, spreadsheet-formula neutralization for CSV text fields, and date-window/export regression tests.
 - Increased the bounded internal history-query capacity for exports while keeping the interactive map response capped at 1,500 points.
 
