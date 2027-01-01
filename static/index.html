@@ -82,6 +82,10 @@
             <button class="history-apply" id="applyHistoryFilter" type="button">Apply</button>
           </div>
           <p class="history-route-stats" id="historyRouteStats">No reports in this date range.</p>
+          <div class="history-export-actions" id="historyExportActions" hidden>
+            <button type="button" id="exportHistoryCsv" class="history-export-button">Download CSV</button>
+            <button type="button" id="exportHistoryGpx" class="history-export-button">Download GPX</button>
+          </div>
           <div class="history-playback" id="historyPlayback" hidden>
             <button class="history-play-button" id="historyPlayButton" type="button" aria-pressed="false" title="Play recorded reports in time order">Play</button>
             <input id="historyTimelineInput" type="range" min="0" max="0" value="0" aria-label="Select a recorded location report">
