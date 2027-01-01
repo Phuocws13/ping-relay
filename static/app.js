@@ -57,6 +57,25 @@
     toastTimer = setTimeout(() => { toast.className = "toast"; }, duration);
   }
 
+  async function copyTextToClipboard(value, successMessage) {
+    if (!value) return;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+    } else {
+      const temporary = document.createElement("textarea");
+      temporary.value = value;
+      temporary.setAttribute("readonly", "");
+      temporary.style.position = "fixed";
+      temporary.style.opacity = "0";
+      document.body.appendChild(temporary);
+      temporary.select();
+      const copied = document.execCommand("copy");
+      temporary.remove();
+      if (!copied) throw new Error("Clipboard unavailable");
+    }
+    showToast(successMessage, "success");
+  }
+
   function setConnection(online, message) {
     $("serviceDot").className = `status-dot ${online ? "status-online" : "status-offline"}`;
     $("serviceStatus").textContent = message;
@@ -82,7 +101,6 @@
     $("settingsOverlay").classList.add("hidden");
     $("deviceName").textContent = "Private tracker";
     $("deviceSubtitle").textContent = "Sign in to view tracker status";
-    $("recipientCount").textContent = "—";
     $("locationHeadline").textContent = "Private dashboard is locked";
     $("locationMessage").textContent = "Sign in to view the latest location report.";
     $("coordinatesBox").hidden = true;
@@ -197,7 +215,6 @@
     const location = data.location || {};
     const report = location.report;
     $("deviceName").textContent = data.device_name || "PingRelay";
-    $("recipientCount").textContent = `${data.recipient_count} configured`;
     $("deviceSubtitle").textContent = report
       ? (location.state === "test" ? "Simulated TEST location · not real" : (location.state === "stale" ? "Last known location · stale" : "Latest location report available"))
       : (location.state === "unavailable" ? "Location source unavailable" : (location.message || "Waiting for first report"));
@@ -303,14 +320,24 @@
     return year + "-" + month + "-" + day;
   }
 
+  function piCalendarToday() {
+    const serverTime = currentStatus?.server_time;
+    const match = typeof serverTime === "string" ? serverTime.match(/^([0-9]{4}-[0-9]{2}-[0-9]{2})/) : null;
+    return match ? match[1] : dateInputValue(new Date());
+  }
+
+  function shiftIsoDate(value, offset) {
+    const [year, month, day] = value.split("-").map(Number);
+    const shifted = new Date(Date.UTC(year, month - 1, day + offset));
+    return shifted.toISOString().slice(0, 10);
+  }
+
   function initializeHistoryDates(retentionDays, defaultFrom = null, defaultTo = null) {
     const retention = Math.max(1, Math.min(14, Number(retentionDays) || 7));
     if (historyFilterInitialized && historyFilterRetention === retention) return;
-    const today = new Date();
-    const start = new Date(today);
-    start.setDate(start.getDate() - retention);
-    $("historyFromInput").value = defaultFrom || dateInputValue(start);
-    $("historyToInput").value = defaultTo || dateInputValue(today);
+    const today = piCalendarToday();
+    $("historyFromInput").value = defaultFrom || shiftIsoDate(today, 1 - retention);
+    $("historyToInput").value = defaultTo || today;
     historyAppliedFrom = $("historyFromInput").value;
     historyAppliedTo = $("historyToInput").value;
     historyFilterInitialized = true;
@@ -628,7 +655,7 @@
         refreshButton.disabled = false;
         refreshButton.classList.remove("is-loading");
         refreshButton.removeAttribute("aria-busy");
-        refreshButton.title = "Check for the latest location report";
+        refreshButton.title = "Check for the latest location report (R)";
       }
     }
   }
@@ -753,7 +780,22 @@
 
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
-  $("refreshActivity").addEventListener("click", () => refreshDashboard(true));
+  const historyPresetButtons = Array.from(document.querySelectorAll("[data-history-days]"));
+  historyPresetButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const days = Number(button.dataset.historyDays);
+      if (![1, 7, 14].includes(days)) return;
+      const today = piCalendarToday();
+      $("historyFromInput").value = shiftIsoDate(today, 1 - days);
+      $("historyToInput").value = today;
+      historyPresetButtons.forEach((item) => item.classList.toggle("is-active", item === button));
+      $("applyHistoryFilter").click();
+    });
+  });
+  for (const input of [$("historyFromInput"), $("historyToInput")]) {
+    input.addEventListener("input", () => historyPresetButtons.forEach((button) => button.classList.remove("is-active")));
+  }
+
   $("applyHistoryFilter").addEventListener("click", async () => {
     const from = $("historyFromInput").value;
     const to = $("historyToInput").value;
@@ -810,23 +852,14 @@
   $("copyCoordinates").addEventListener("click", async () => {
     const value = currentStatus?.location?.report?.coordinates;
     if (!value) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        const temporary = document.createElement("textarea");
-        temporary.value = value;
-        temporary.setAttribute("readonly", "");
-        temporary.style.position = "fixed";
-        temporary.style.opacity = "0";
-        document.body.appendChild(temporary);
-        temporary.select();
-        const copied = document.execCommand("copy");
-        temporary.remove();
-        if (!copied) throw new Error("Clipboard unavailable");
-      }
-      showToast("Coordinates copied", "success");
-    } catch { showToast("Clipboard access is unavailable in this browser", "error"); }
+    try { await copyTextToClipboard(value, "Coordinates copied"); }
+    catch { showToast("Clipboard access is unavailable in this browser", "error"); }
+  });
+  $("copyMapLink").addEventListener("click", async () => {
+    const value = currentStatus?.location?.report?.map_url;
+    if (!value) return;
+    try { await copyTextToClipboard(value, "Google Maps link copied"); }
+    catch { showToast("Clipboard access is unavailable in this browser", "error"); }
   });
 
   $("sendButton").addEventListener("click", () => {
@@ -1023,50 +1056,42 @@
   });
   $("sidebarBackdrop").addEventListener("click", () => setMobilePanelOpen(false));
 
-  function openMoreMenu() {
-    const menu = $("moreMenu");
-    const button = $("moreMenuButton");
-    if (!menu.hidden) return;
-    menu.hidden = false;
-    button.setAttribute("aria-expanded", "true");
-    window.requestAnimationFrame(() => menu.classList.add("is-open"));
-  }
-
-  function closeMoreMenu() {
-    const menu = $("moreMenu");
-    const button = $("moreMenuButton");
-    if (!menu || menu.hidden) return;
-    menu.classList.remove("is-open");
-    button.setAttribute("aria-expanded", "false");
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(() => {
-      if (!menu.classList.contains("is-open")) menu.hidden = true;
-    }, reduced ? 0 : 180);
-  }
-
-  $("moreMenuButton").addEventListener("click", () => {
-    if ($("moreMenu").hidden) openMoreMenu();
-    else closeMoreMenu();
-  });
-  $("menuSettings").addEventListener("click", () => {
-    closeMoreMenu();
-    $("settingsButton").click();
-  });
-  $("menuTheme").addEventListener("click", () => {
-    closeMoreMenu();
-    $("themeButton").click();
-  });
-  $("menuLock").addEventListener("click", () => {
-    closeMoreMenu();
-    $("lockButton").click();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (!$("moreMenuContainer").contains(event.target)) closeMoreMenu();
-  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      closeMoreMenu();
-      if (isMobileLayout() && $("appShell").classList.contains("mobile-panel-open")) setMobilePanelOpen(false);
+      if (!$("settingsOverlay").classList.contains("hidden")) {
+        $("settingsOverlay").classList.add("hidden");
+        $("settingsButton").focus();
+        return;
+      }
+      if (!$("confirmOverlay").classList.contains("hidden")) {
+        $("confirmOverlay").classList.add("hidden");
+        $("sendButton").focus();
+        return;
+      }
+      if (isMobileLayout() && $("appShell").classList.contains("mobile-panel-open")) {
+        setMobilePanelOpen(false);
+      }
+      return;
+    }
+
+    if (!authenticated || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement
+        && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (!$("settingsOverlay").classList.contains("hidden")
+        || !$("confirmOverlay").classList.contains("hidden")) return;
+
+    const key = event.key.toLowerCase();
+    if (key === "r") {
+      event.preventDefault();
+      refreshDashboard(true, true);
+    } else if (key === "l" && !$("locateButton").disabled) {
+      event.preventDefault();
+      $("locateButton").click();
+    } else if (key === "d") {
+      event.preventDefault();
+      if (isMobileLayout()) setMobilePanelOpen(!$("appShell").classList.contains("mobile-panel-open"));
+      else setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
     }
   });
   for (const eventName of ["pointerdown", "keydown", "touchstart"]) {
