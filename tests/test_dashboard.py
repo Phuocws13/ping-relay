@@ -341,6 +341,13 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(result["provider"]["adapter_state"], "not_implemented")
         self.assertEqual(result["provider"]["state"], "not_implemented")
         self.assertIn("45297 / CM816", result["provider"]["message"])
+        readiness = result["findmy_readiness"]
+        self.assertFalse(readiness["authentication_attempted"])
+        self.assertFalse(readiness["network_checked"])
+        self.assertFalse(readiness["adapter_enabled"])
+        self.assertEqual(readiness["account_session_state"], "Not inspected")
+        self.assertEqual(readiness["accessory_key_state"], "Not inspected")
+        self.assertNotIn("password", json.dumps(readiness).lower())
 
     def test_activity_log_does_not_require_coordinate_data(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -563,6 +570,13 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('transform:translateY(calc(100% + 16px))', self.css)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
 
+
+    def test_diagnostics_ui_includes_non_sensitive_findmy_readiness(self):
+        self.assertIn('diagnosticCard("Find My readiness"', self.javascript)
+        self.assertIn('const findmy = data.findmy_readiness || {}', self.javascript)
+        self.assertIn('known_compatibility_risk: "Compatibility risk"', self.javascript)
+        self.assertIn("account_session_state", self.javascript)
+        self.assertIn("accessory_key_state", self.javascript)
 
     def test_dashboard_uses_consistent_readable_typography(self):
         self.assertIn("--type-body: 14px", self.css)
