@@ -17,8 +17,9 @@ from .config import ConfigError, PROJECT_ROOT, load_config, load_environment, re
 from .email_service import build_message, send_location_email, send_message
 from .location import get_provider
 from .logging_setup import setup_logging
-from .models import LocationReport
+from .models import LocationError, LocationReport
 from .dashboard import hash_dashboard_password, run_dashboard
+from .providers.json_file import JsonFileProvider, write_location_file
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -44,6 +45,12 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="Show non-sensitive service readiness")
     commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
     commands.add_parser("setup-login", help="Set the dashboard username and password hash in .env")
+    simulator = commands.add_parser("simulate-location", help="Write a clearly marked test report to a separate JSON file")
+    simulator.add_argument("--latitude", type=float, default=0.0, help="Test latitude (default: 0)")
+    simulator.add_argument("--longitude", type=float, default=0.0, help="Test longitude (default: 0)")
+    simulator.add_argument("--output", type=Path, default=Path("data/simulated_location.json"), help="Test path; does not overwrite the configured live bridge by default")
+    validator = commands.add_parser("validate-location", help="Validate a location bridge JSON file without sending email")
+    validator.add_argument("--file", type=Path, default=None, help="File to validate (default: configured live bridge)")
     commands.add_parser("serve", help="Run the private map dashboard and authenticated API")
     return parser
 
@@ -57,6 +64,7 @@ def _test_report(config: dict) -> LocationReport:
         longitude=0.0,
         last_reported_at=now,
         source="SIMULATED TEST DATA — not a real Find My report",
+        is_test=True,
     )
 
 
@@ -93,9 +101,6 @@ def _print_status(config: dict, root: Path) -> None:
     print(f"Dashboard username configured: {'yes' if os.getenv('PINGRELAY_USERNAME', '').strip() else 'no'}")
     print(f"Dashboard password hash configured: {'yes' if os.getenv('PINGRELAY_PASSWORD_HASH', '').strip() else 'no'}")
     print("Location history: disabled by default; no coordinates are logged by this app")
-
-
-
 
 
 def _setup_login(root: Path) -> int:
@@ -168,6 +173,21 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "setup-login":
         return _setup_login(root)
 
+    if args.command == "simulate-location":
+        output = resolve_project_path(root, str(args.output))
+        report = write_location_file(output, {
+            "device_name": str(config["device"]["name"]),
+            "latitude": args.latitude,
+            "longitude": args.longitude,
+            "last_reported_at": datetime.now(ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat(),
+            "source": "SIMULATED TEST DATA — not a real FineTrack or Find My report",
+            "is_test": True,
+        }, str(config["device"]["name"]))
+        print(f"TEST location report written atomically to: {output}")
+        print(f"Coordinates: {report.latitude:.6f}, {report.longitude:.6f}")
+        print("This file is separate from the configured live bridge and cannot be emailed as a real location.")
+        return 0
+
     logger = setup_logging(config, root)
 
     if args.command == "check":
@@ -177,6 +197,17 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "status":
         _print_status(config, root)
+        return 0
+
+    if args.command == "validate-location":
+        path = (resolve_project_path(root, str(args.file)) if args.file
+                else resolve_project_path(root, str(config["location"].get("file", "data/current_location.json"))))
+        report = JsonFileProvider(path, str(config["device"]["name"])).get_location()
+        print("TEST DATA — sending prohibited" if report.is_test else "REAL SOURCE DATA")
+        print(f"Valid location report: {report.device_name}")
+        print(f"Reported at: {report.last_reported_at.isoformat()}")
+        print(f"Coordinates: {report.latitude:.6f}, {report.longitude:.6f}")
+        print(f"Source: {report.source}")
         return 0
 
     if args.command == "preview":
@@ -207,6 +238,8 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "send":
         report = _get_report(config, root)
+        if report.is_test:
+            raise LocationError("Refusing to email a simulated TEST report as a real tracker location.")
         send_location_email(report, config, root, logger, force_stale=args.force_stale)
         print("Location email sent successfully.")
         return 0

@@ -11,3 +11,5 @@ config.json
 data/dashboard_activity.jsonl
 data/*.tmp
 data/dashboard_settings.json
+
+data/simulated_location.json

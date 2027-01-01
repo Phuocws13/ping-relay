@@ -9,7 +9,8 @@ from pathlib import Path
 from finetrack_mailer.email_service import build_message, google_maps_url
 from finetrack_mailer.location import StaleLocationError, validate_freshness
 from finetrack_mailer.models import LocationError, LocationReport
-from finetrack_mailer.providers.json_file import JsonFileProvider
+from finetrack_mailer.providers.json_file import JsonFileProvider, write_location_file
+from finetrack_mailer.history import clear_location_history, read_location_history, record_location_report
 
 
 BASE = Path(__file__).resolve().parents[1]
@@ -40,49 +41,34 @@ def config_for_tests() -> dict:
 
 class CoreTests(unittest.TestCase):
     def test_google_maps_url(self):
-        self.assertEqual(
-            google_maps_url(10.123456, 106.654321, 6),
-            "https://www.google.com/maps?q=10.123456,106.654321",
-        )
+        self.assertEqual(google_maps_url(10.123456, 106.654321, 6),
+            "https://www.google.com/maps?q=10.123456,106.654321")
 
     def test_reject_out_of_range_coordinates(self):
         with self.assertRaises(LocationError):
-            LocationReport.from_mapping({
-                "latitude": 95,
-                "longitude": 10,
-                "last_reported_at": "2026-12-31T10:00:00+07:00",
-            }, "Tracker")
+            LocationReport.from_mapping({"latitude": 95, "longitude": 10,
+                "last_reported_at": "2026-12-31T10:00:00+07:00"}, "Tracker")
 
     def test_requires_timezone_in_timestamp(self):
         with self.assertRaises(LocationError):
-            LocationReport.from_mapping({
-                "latitude": 10,
-                "longitude": 106,
-                "last_reported_at": "2026-12-31T10:00:00",
-            }, "Tracker")
+            LocationReport.from_mapping({"latitude": 10, "longitude": 106,
+                "last_reported_at": "2026-12-31T10:00:00"}, "Tracker")
 
     def test_json_file_provider(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "location.json"
-            path.write_text(json.dumps({
-                "device_name": "Test tracker",
-                "latitude": 10.1,
-                "longitude": 106.2,
-                "last_reported_at": "2026-12-31T10:00:00+07:00",
-                "source": "test fixture",
-            }), encoding="utf-8")
+            path.write_text(json.dumps({"device_name": "Test tracker", "latitude": 10.1,
+                "longitude": 106.2, "last_reported_at": "2026-12-31T10:00:00+07:00",
+                "source": "test fixture"}), encoding="utf-8")
             provider = JsonFileProvider(path, "Fallback")
-            report = provider.get_location()
-            refreshed = provider.refresh()
+            report, refreshed = provider.get_location(), provider.refresh()
             self.assertEqual(report.device_name, "Test tracker")
             self.assertAlmostEqual(report.latitude, 10.1)
             self.assertEqual(refreshed.last_reported_at, report.last_reported_at)
 
     def test_stale_policy_blocks_old_report(self):
-        report = LocationReport(
-            "Tracker", 10.0, 106.0,
-            datetime.now(timezone.utc) - timedelta(days=2), "test",
-        )
+        report = LocationReport("Tracker", 10.0, 106.0,
+            datetime.now(timezone.utc) - timedelta(days=2), "test")
         config = config_for_tests()
         config["location"]["stale_policy"] = "block"
         with self.assertRaises(StaleLocationError):
@@ -91,13 +77,58 @@ class CoreTests(unittest.TestCase):
     def test_test_email_is_labelled(self):
         config = config_for_tests()
         now = datetime.now(timezone.utc)
-        report = LocationReport("Tracker", 0.0, 0.0, now, "SIMULATED TEST DATA")
+        report = LocationReport("Tracker", 0.0, 0.0, now, "SIMULATED TEST DATA", is_test=True)
         message = build_message(report, config, BASE, is_test=True)
         self.assertTrue(message["Subject"].startswith("[TEST]"))
         html_part = message.get_body(preferencelist=("html",)).get_content()
         self.assertIn("TEST — SIMULATED DATA", html_part)
         self.assertIn("NOT the FineTrack&#x27;s location", html_part)
         self.assertIn("https://www.google.com/maps?q=0.000000,0.000000", html_part)
+
+    def test_location_report_marks_test_data_explicitly(self):
+        data = {"latitude": 0.0, "longitude": 0.0,
+            "last_reported_at": "2027-01-01T10:00:00+07:00",
+            "source": "SIMULATED TEST DATA", "is_test": True}
+        self.assertTrue(LocationReport.from_mapping(data, "Tracker").is_test)
+        self.assertFalse(LocationReport.from_mapping({**data, "is_test": False}, "Tracker").is_test)
+
+    def test_location_report_rejects_boolean_and_nonfinite_coordinates(self):
+        for latitude in (True, float("nan"), float("inf")):
+            with self.subTest(latitude=latitude):
+                with self.assertRaises(LocationError):
+                    LocationReport.from_mapping({"latitude": latitude, "longitude": 10,
+                        "last_reported_at": "2027-01-01T10:00:00+07:00"}, "Tracker")
+
+    def test_atomic_location_writer_round_trips_test_flag(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "test.json"
+            report = write_location_file(path, {"latitude": 0.0, "longitude": 0.0,
+                "last_reported_at": "2027-01-01T10:00:00+07:00", "source": "SIMULATED", "is_test": True})
+            self.assertTrue(report.is_test)
+            self.assertTrue(JsonFileProvider(path, "Tracker").get_location().is_test)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_location_history_deduplicates_and_expires(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "location_history.jsonl"
+            now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+            report = {"device_name": "Tracker", "latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": "2027-01-01T00:00:00+00:00", "source": "Find My"}
+            self.assertEqual(record_location_report(path, report, 7, now), 1)
+            self.assertEqual(record_location_report(path, report, 7, now), 1)
+            self.assertEqual(len(read_location_history(path, 7, now=now)), 1)
+            self.assertEqual(len(read_location_history(path, 1, now=now + timedelta(days=2))), 0)
+
+    def test_location_history_ignores_test_data_and_can_be_cleared(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            report = {"device_name": "Tracker", "latitude": 0.0, "longitude": 0.0,
+                "last_reported_at": "2027-01-01T00:00:00+00:00", "is_test": True}
+            self.assertEqual(record_location_report(path, report), 0)
+            self.assertFalse(path.exists())
+            self.assertEqual(record_location_report(path, {**report, "is_test": False}), 1)
+            clear_location_history(path)
+            self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":

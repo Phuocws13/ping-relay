@@ -37,7 +37,10 @@
     "refresh_seconds": 30,
     "map_zoom": 15,
     "activity_file": "data/dashboard_activity.jsonl",
-    "settings_file": "data/dashboard_settings.json"
+    "settings_file": "data/dashboard_settings.json",
+    "location_history_file": "data/location_history.jsonl",
+    "history_enabled": false,
+    "history_retention_days": 7
   },
   "logging": {
     "level": "INFO",
