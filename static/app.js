@@ -315,7 +315,7 @@
   }
 
   function searchMapCoordinates(value) {
-    const match = String(value || "").trim().match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))$/);
+    const match = String(value || "").trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);
     if (!match) {
       showToast("Enter coordinates as latitude, longitude (for example 10.123456, 106.654321).", "error");
       return;
@@ -1228,10 +1228,10 @@
   }
 
   function triggerMapAction(action) {
-    setDrawerOpen(false, false);
     if (action === "diagnostics") $("diagnosticsButton").click();
     else if (action === "settings") $("settingsButton").click();
     else if (action === "lock") $("lockButton").click();
+    if (action !== "lock") setDrawerOpen(false, false);
   }
 
   function resetInactivityTimer() {
