@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.1.0] - 2027-01-01
+
+- Removed the duplicate overflow menu because Settings, appearance, and lock controls already have dedicated locations.
+- Collapsed Recent Activity by default and removed its redundant refresh action; activity continues to update with the dashboard refresh cycle.
+- Added one-tap copying for the Google Maps location link alongside coordinate copying.
+- Added Today, 7-day, and 14-day history presets, calculated using the configured device time zone, plus corrected the default date range to match the selected retention length.
+- Added keyboard shortcuts: R refreshes the source, L centers the map on the current report, D opens or collapses details, and Escape closes an open drawer or dialog. Shortcuts do not trigger while typing or while a dialog is open.
+- Tightened the desktop layout and report summary cards without changing the authenticated API or location privacy safeguards.
+
 ## [1.0.0] - 2027-01-01
 
 - Replaced the legacy application package with canonical `ping_relay`, updated both systemd service commands and all maintained imports, and removed the obsolete `finetrack` launcher.
