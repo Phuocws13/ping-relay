@@ -533,6 +533,29 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertNotIn("setMobilePanelOpen", self.javascript)
         self.assertNotIn("setSidebarCollapsed", self.javascript)
 
+    def test_map_layers_offer_street_and_satellite_with_provider_attribution(self):
+        self.assertIn('id="mapLayersButton"', self.html)
+        self.assertIn('id="mapLayersMenu"', self.html)
+        self.assertIn('data-map-layer="street"', self.html)
+        self.assertIn('data-map-layer="satellite"', self.html)
+        self.assertIn("World_Imagery/MapServer/tile/{z}/{y}/{x}", self.javascript)
+        self.assertIn("OpenStreetMap</a>", self.javascript)
+        self.assertIn("Tiles &copy; Esri", self.javascript)
+        self.assertIn("function setMapLayer(name)", self.javascript)
+        self.assertIn('id="mapZoomIn"', self.html)
+        self.assertIn('id="mapZoomOut"', self.html)
+
+    def test_mobile_details_bottom_sheet_has_real_tracker_summary(self):
+        self.assertIn('id="mobileSheetPeek"', self.html)
+        self.assertIn('id="mobilePeekTitle"', self.html)
+        self.assertIn('id="mobilePeekSummary"', self.html)
+        self.assertIn('id="sheetGrabber"', self.html)
+        self.assertIn('function setDrawerOpen', self.javascript)
+        self.assertIn('setDrawerOpen(false)', self.javascript)
+        self.assertIn('.mobile-sheet-peek', self.css)
+        self.assertIn('transform:translateY(calc(100% + 16px))', self.css)
+        self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
+
 
 if __name__ == "__main__":
     unittest.main()
