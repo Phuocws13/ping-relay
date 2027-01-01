@@ -305,55 +305,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 3px;
 }
 
-/* Vertical overflow dots morph into a close glyph, like a native app menu. */
-.more-menu-container { position: relative; }
-.more-menu-button { position: relative; z-index: 1002; }
-.more-menu-dots {
-  display: flex; width: 18px; height: 18px;
-  flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-}
-.more-menu-dots span {
-  display: block; width: 3.5px; height: 3.5px; border-radius: 50%;
-  background: currentColor; transform: translateY(0) rotate(0) scale(1);
-  transition:
-    transform 260ms var(--pr-ease-emphasis),
-    opacity 150ms ease,
-    border-radius 180ms ease,
-    width 180ms ease;
-}
-.more-menu-button[aria-expanded="true"] .more-menu-dots span:first-child {
-  width: 13px; transform: translateY(6.5px) rotate(45deg); border-radius: 2px;
-}
-.more-menu-button[aria-expanded="true"] .more-menu-dots span:nth-child(2) {
-  opacity: 0; transform: scale(.15);
-}
-.more-menu-button[aria-expanded="true"] .more-menu-dots span:last-child {
-  width: 13px; transform: translateY(-6.5px) rotate(-45deg); border-radius: 2px;
-}
-.action-menu {
-  position: absolute; z-index: 1001; top: calc(100% + 9px); right: 0;
-  min-width: 196px; padding: 6px; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--panel); color: var(--ink); box-shadow: var(--panel-shadow);
-  opacity: 0; transform: translateY(-7px) scale(.985); transform-origin: top right;
-  pointer-events: none;
-  transition: opacity 150ms ease, transform 180ms var(--pr-ease-emphasis);
-}
-.action-menu[hidden] { display: none !important; }
-.action-menu.is-open {
-  opacity: 1; transform: translateY(0) scale(1); pointer-events: auto;
-  animation: pr-menu-enter 180ms var(--pr-ease-emphasis) both;
-}
-.action-menu button {
-  display: flex; width: 100%; min-height: 40px; align-items: center;
-  padding: 0 10px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--ink); text-align: left;
-  font-size: 12px; font-weight: 650;
-}
-.action-menu button:hover, .action-menu button:focus-visible { background: var(--soft); }
-:root[data-theme="dark"] .action-menu { border-color: #3a485d; background: #1a2636; }
-:root[data-theme="dark"] .action-menu button:hover,
-:root[data-theme="dark"] .action-menu button:focus-visible { background: #2b3b51; }
-
 /* Date range, route summary, timeline scrubber and point list. */
 .history-filters {
   display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
@@ -743,4 +694,58 @@ html, body { background: #eef2f7; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none !important; }
   .sidebar-backdrop { backdrop-filter: none; }
+}
+
+
+/* PingRelay 1.1 — calmer layout and compact everyday controls. */
+@media (min-width: 1001px) {
+  .app-shell { grid-template-columns: 344px minmax(0, 1fr); }
+}
+.coordinates-box { gap: 10px; }
+.coordinates-copy { display: grid; min-width: 0; gap: 4px; }
+.coordinate-actions { display: flex; flex: 0 0 auto; gap: 4px; }
+.coordinate-actions .mini-icon-button { width: 34px; height: 34px; }
+.report-details { gap: 7px 10px; }
+.report-details .detail-row {
+  margin: 0; padding: 9px 10px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--soft);
+}
+.report-details .detail-row span { font-size: 9px; letter-spacing: .01em; }
+.report-details .detail-row strong { font-size: 10.5px; }
+.activity-disclosure {
+  margin-top: 13px; padding-top: 9px; border-top: 1px solid var(--line);
+}
+.activity-summary {
+  display: flex; min-height: 42px; align-items: center; justify-content: space-between;
+  gap: 12px; cursor: pointer; list-style: none; color: var(--ink);
+  font-size: 12px; font-weight: 750;
+}
+.activity-summary::-webkit-details-marker { display: none; }
+.activity-summary::after {
+  width: 8px; height: 8px; flex: 0 0 auto; margin-left: auto;
+  border-right: 1.7px solid var(--muted); border-bottom: 1.7px solid var(--muted);
+  content: ""; transform: rotate(45deg) translateY(-2px); transition: transform 160ms ease;
+}
+.activity-disclosure[open] .activity-summary::after { transform: rotate(225deg) translate(-1px,-1px); }
+.activity-summary-meta { margin-left: auto; color: var(--muted); font-size: 9px; font-weight: 550; }
+.activity-disclosure .activity-list { margin-top: 2px; }
+.history-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 11px 0 8px; }
+.history-preset {
+  min-height: 31px; padding: 0 11px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--panel); color: var(--muted);
+  font-size: 9.5px; font-weight: 750; transition: background .16s,color .16s,border-color .16s;
+}
+.history-preset:hover:not(:disabled), .history-preset.is-active {
+  border-color: rgba(37,99,235,.38); background: rgba(37,99,235,.09); color: var(--blue);
+}
+:root[data-theme="dark"] .history-preset { background: #1c2a3b; color: var(--ink); }
+:root[data-theme="dark"] .history-preset.is-active { background: rgba(69,119,211,.18); }
+@media (max-width: 700px) {
+  .coordinate-actions .mini-icon-button { width: 40px; height: 40px; }
+  .activity-summary { min-height: 44px; }
+  .history-presets { gap: 7px; }
+  .history-preset { min-height: 36px; flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-summary::after, .history-preset { transition: none; }
 }
