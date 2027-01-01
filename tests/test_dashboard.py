@@ -448,12 +448,12 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertNotRegex(self.javascript, r"(?m)^  initMap\(\);$")
 
     def test_mobile_details_drawer_has_accessible_controls(self):
-        self.assertIn('id="mobilePanelButton"', self.html)
+        self.assertIn('id="mapMenuButton"', self.html)
         self.assertIn('aria-controls="detailsPanel"', self.html)
         self.assertIn('id="detailsPanel"', self.html)
         self.assertIn('id="sidebarBackdrop"', self.html)
-        self.assertIn("function setMobilePanelOpen", self.javascript)
-        self.assertIn(".mobile-panel-open .sidebar", self.css)
+        self.assertIn("function setDrawerOpen", self.javascript)
+        self.assertIn(".app-shell.drawer-open .sidebar", self.css)
         self.assertIn(".sidebar-backdrop", self.css)
 
     def test_dashboard_removes_duplicate_controls_and_collapses_activity(self):
@@ -502,30 +502,36 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('"authenticated": bool(username)', self.server)
         self.assertNotIn('"authenticated": bool(username), "username": username', self.server)
 
-    def test_map_workspace_has_google_maps_inspired_navigation_and_coordinate_search(self):
-        self.assertIn('class="map-rail"', self.html)
+
+    def test_map_workspace_has_compact_navigation_and_coordinate_search(self):
+        self.assertNotIn('class="map-rail"', self.html)
+        self.assertNotIn('class="rail-button', self.html)
+        self.assertIn('id="mapMenuButton"', self.html)
         self.assertIn('id="mapSearchForm"', self.html)
         self.assertIn('id="mapSearchInput"', self.html)
-        self.assertIn('id="mapSubtitle"', self.html)
+        self.assertNotIn('id="mapSubtitle"', self.html)
+        self.assertNotIn('data-map-action=', self.html)
+        self.assertEqual(self.html.count('data-map-section='), 3)
         self.assertIn('data-map-section="locationHistorySection"', self.html)
-        self.assertIn('data-map-action="diagnostics"', self.html)
-        self.assertIn('data-map-action="settings"', self.html)
-        self.assertIn('data-map-action="lock"', self.html)
+        self.assertIn('id="diagnosticsButton"', self.html)
+        self.assertIn('id="settingsButton"', self.html)
+        self.assertIn('id="lockButton"', self.html)
         self.assertIn("function searchMapCoordinates", self.javascript)
-        parser_line = next(line for line in self.javascript.splitlines() if "const match = String(value ||" in line)
-        self.assertEqual(parser_line.count(chr(92)), 12)
+        self.assertNotIn("mapSubtitle", self.javascript)
         self.assertIn("latitude < -90", self.javascript)
         self.assertIn("longitude > 180", self.javascript)
         self.assertIn("function focusDetailsSection", self.javascript)
 
-    def test_map_workspace_uses_a_slide_in_details_drawer(self):
+    def test_map_workspace_uses_a_single_slide_in_details_drawer(self):
         self.assertIn("function setDrawerOpen", self.javascript)
-        self.assertIn("setDrawerOpen(false, false);", self.javascript)
-        self.assertIn('triggerMapAction("settings")', self.javascript)
         self.assertIn('classList.toggle("drawer-open", open)', self.javascript)
+        self.assertIn('const menuButton = $("mapMenuButton")', self.javascript)
         self.assertIn(".app-shell.drawer-open .sidebar", self.css)
         self.assertIn(".map-categories", self.css)
-        self.assertIn(".rail-button", self.css)
+        self.assertIn(".map-menu-toggle", self.css)
+        self.assertNotIn(".rail-button", self.css)
+        self.assertNotIn("setMobilePanelOpen", self.javascript)
+        self.assertNotIn("setSidebarCollapsed", self.javascript)
 
 
 if __name__ == "__main__":
