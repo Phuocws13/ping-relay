@@ -102,8 +102,13 @@ class BackupEncryptionTests(unittest.TestCase):
             identity.write_text("AGE-SECRET-KEY-1EXAMPLE\n", encoding="utf-8")
             identity.chmod(0o600)
             output = root / "recovered.tar.gz"
+            def fake_decrypt(command, **kwargs):
+                recovered = Path(command[command.index("--output") + 1])
+                shutil.copyfile(backup, recovered)
+                return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
+
             with patch("ping_relay.backup_encryption.shutil.which", return_value="/usr/bin/age"), \
-                 patch("ping_relay.backup_encryption.subprocess.run", side_effect=self._fake_age_copy) as run:
+                 patch("ping_relay.backup_encryption.subprocess.run", side_effect=fake_decrypt) as run:
                 result = decrypt_backup(encrypted, identity, output)
 
             self.assertTrue(result["valid"])
