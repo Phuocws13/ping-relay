@@ -1,4 +1,4 @@
-FineTrack Location Report
+PingRelay Location Report
 ========================
 
 Device: $device_name
