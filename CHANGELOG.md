@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.5.1] - 2027-01-01
+
+- Switched the satellite tile URL to Esri's documented `server.arcgisonline.com` World Imagery endpoint.
+- Updated the imagery attribution to match the service's current copyright metadata (Esri, Vantor, Earthstar Geographics, and the GIS User Community).
+- Added a throttled notice after repeated satellite tile failures before any imagery tile loads, so blocked/unreachable imagery does not fail silently.
+- Reset satellite tile error state on layer re-selection and dashboard lock; OpenStreetMap remains the default and fallback layer.
+
+
 ## [1.5.0] - 2027-01-01
 
 - Added an optional Street/Satellite basemap selector. OpenStreetMap remains the default; Esri World Imagery loads only when Satellite is selected and its attribution is shown by Leaflet.
