@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.4.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.5.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -12,7 +12,8 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
-- Leaflet map with OpenStreetMap tiles, marker, zoom controls, and a recenter control.
+- Leaflet map with OpenStreetMap street tiles by default and optional Esri World Imagery satellite tiles, with provider attribution that follows the selected layer.
+- Compact floating map layer, recenter, and zoom controls; mobile tracker-summary peek card and swipe-dismissable details bottom sheet.
 - Coordinate search accepts `latitude, longitude` pairs and pans the map in the browser. It does not geocode place names or send search text to a third-party geocoder.
 - Google Maps coordinate links and copy-to-clipboard.
 - Automatic authenticated dashboard polling with configurable 10–600 second interval.
@@ -114,7 +115,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.4.1) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.5.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 

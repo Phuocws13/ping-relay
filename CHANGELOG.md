@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.5.0] - 2027-01-01
+
+- Added an optional Street/Satellite basemap selector. OpenStreetMap remains the default; Esri World Imagery loads only when Satellite is selected and its attribution is shown by Leaflet.
+- Replaced Leaflet's default zoom widget with compact floating layer, recenter, and zoom controls on the right side of the map.
+- Added a mobile tracker-summary peek card and a bottom-sheet details panel that opens from the menu or quick links, and can be dismissed with its grab handle or Escape.
+- Moved mobile report summary into the peek card to preserve map space and avoid overlapping the details sheet.
+- Removed the duplicate static map attribution text; active-layer attribution is now managed by Leaflet.
+
+
 ## [1.4.1] - 2027-01-01
 
 - Removed the redundant permanent left navigation rail and duplicate Tracker, History, Activity, Diagnostics, Settings, and Lock shortcuts.
