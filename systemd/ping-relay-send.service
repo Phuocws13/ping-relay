@@ -1,0 +1,16 @@
+[Unit]
+Description=Send a PingRelay location email
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/ping-relay
+EnvironmentFile=-/home/pi/ping-relay/.env
+ExecStart=/home/pi/ping-relay/.venv/bin/python -m finetrack_mailer send
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/home/pi/ping-relay/logs /home/pi/ping-relay/data
