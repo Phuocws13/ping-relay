@@ -98,7 +98,12 @@
       : (location.state === "unavailable" ? "Location source unavailable" : (location.message || "Waiting for first report"));
     $("lastChecked").textContent = data.checked_at ? new Date(data.checked_at).toLocaleString() : "—";
     defaultMapZoom = Number(data.map_zoom) || defaultMapZoom;
-    $("deviceDot").className = `status-dot ${report ? (location.state === "stale" ? "status-warning" : "status-online") : "status-idle"}`;
+    const deviceStateClass = location.state === "unavailable"
+      ? "status-offline"
+      : report
+        ? (location.state === "stale" ? "status-warning" : "status-online")
+        : "status-idle";
+    $("deviceDot").className = `status-dot ${deviceStateClass}`;
 
     const [style, pillText] = freshnessStyle(location.state);
     $("freshnessPill").className = `freshness-pill ${style}`;
