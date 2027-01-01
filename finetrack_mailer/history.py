@@ -218,7 +218,7 @@ def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,
 
 def _safe_csv_text(value: Any) -> str:
     text = "".join(char for char in str(value) if ord(char) >= 32 and ord(char) != 127)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if text.lstrip(" ").startswith(("=", "+", "-", "@")):
         return "'" + text
     return text
 
