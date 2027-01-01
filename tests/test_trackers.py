@@ -249,6 +249,19 @@ class TrackerRegistryTests(unittest.TestCase):
             self.assertEqual(loaded["trackers"][1]["max_age_minutes"], 45)
             self.assertEqual(loaded["trackers"][0]["name"], "Main tracker")
 
+    def test_disabled_tracker_settings_survive_another_tracker_save(self):
+        config = multi_config()
+        config["trackers"][1]["enabled"] = False
+        config["trackers"][1]["name"] = "Disabled spare"
+        saved = _dashboard_settings_document(config)
+        self.assertEqual(saved["tracker_settings"]["spare"]["device_name"], "Disabled spare")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            _save_dashboard_settings(path, saved)
+            loaded = _load_dashboard_settings(config, path, logging.getLogger("test"))
+            self.assertEqual(loaded["trackers"][1]["name"], "Disabled spare")
+            self.assertFalse(loaded["trackers"][1]["enabled"])
+
     def test_legacy_settings_file_still_loads_for_default_tracker(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
