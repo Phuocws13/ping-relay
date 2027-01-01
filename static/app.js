@@ -98,6 +98,7 @@
     shell.hidden = true;
     shell.inert = true;
     shell.setAttribute("aria-hidden", "true");
+    setDrawerOpen(false, false);
     $("confirmOverlay").classList.add("hidden");
     $("settingsOverlay").classList.add("hidden");
     $("deviceName").textContent = "Private tracker";
@@ -136,6 +137,7 @@
       map = null;
     }
     marker = null;
+    searchMarker = null;
 
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
@@ -1212,7 +1214,7 @@
     if (target.hidden) {
       if (sectionId === "locationHistorySection") {
         showToast("Location history is disabled. Enable it in Settings to collect reports.");
-        $("settingsButton").click();
+        triggerMapAction("settings");
       }
       return;
     }
