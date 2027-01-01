@@ -22,7 +22,7 @@ from .logging_setup import setup_logging
 from .models import LocationError, LocationReport
 from .dashboard import hash_dashboard_password, run_dashboard
 from .providers.json_file import JsonFileProvider, write_location_file
-from .trackers import get_tracker, list_trackers, tracker_config
+from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, tracker_config
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -91,7 +91,9 @@ def _test_report(config: dict) -> LocationReport:
 
 
 def _get_report(config: dict, root: Path, tracker_id: str | None = None) -> LocationReport:
-    scoped = tracker_config(config, tracker_id)
+    selected = get_tracker(config, tracker_id)
+    ensure_tracker_storage_safe(root, config, selected["id"])
+    scoped = tracker_config(config, selected["id"])
     provider = get_provider(scoped, root)
     return provider.get_location()
 
