@@ -157,6 +157,32 @@ class CoreTests(unittest.TestCase):
                     end_time=datetime(2027, 1, 2, tzinfo=timezone.utc),
                 )
 
+    def test_location_history_clear_does_not_restore_the_same_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "location_history.jsonl"
+            now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+            report = {
+                "device_name": "Tracker", "latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": "2027-01-01T00:00:00+00:00", "source": "Find My",
+            }
+            self.assertEqual(record_location_report(path, report, now=now), 1)
+            checkpoint = path.with_name(path.name + ".cursor")
+            self.assertEqual(checkpoint.stat().st_mode & 0o777, 0o600)
+            clear_location_history(path)
+            self.assertFalse(path.exists())
+            self.assertEqual(
+                record_location_report(path, report, now=now + timedelta(seconds=30)), 0
+            )
+            self.assertFalse(path.exists())
+            newer_report = {
+                **report, "last_reported_at": "2027-01-01T00:01:00+00:00",
+                "latitude": 10.1,
+            }
+            self.assertEqual(
+                record_location_report(path, newer_report, now=now + timedelta(minutes=1)), 1
+            )
+            self.assertTrue(path.exists())
+
     def test_location_history_ignores_test_data_and_can_be_cleared(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "history.jsonl"
