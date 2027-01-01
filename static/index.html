@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8fafc">
-  <title>FineTrack — Private location dashboard</title>
+  <title>PingRelay — Private location dashboard</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="/assets/app.css">
@@ -16,9 +16,9 @@
   <div class="app-shell">
     <aside class="sidebar">
       <header class="side-header">
-        <a class="brand" href="/" aria-label="FineTrack home">
+        <a class="brand" href="/" aria-label="PingRelay home">
           <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
-          <span><strong>FineTrack</strong><small>PRIVATE LOCATION HUB</small></span>
+          <span><strong>PingRelay</strong><small>PRIVATE LOCATION HUB</small></span>
         </a>
         <button class="icon-button" id="lockButton" title="Lock dashboard" aria-label="Lock dashboard"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></button>
       </header>
@@ -34,7 +34,7 @@
         <section class="location-section">
           <div class="section-heading"><span>Last reported location</span><span class="freshness-pill neutral" id="freshnessPill">NO DATA</span></div>
           <div class="location-address" id="locationHeadline">Awaiting your FineTrack</div>
-          <p class="muted-copy" id="locationMessage">The dashboard is ready. A real location will appear here after the tracker is connected.</p>
+          <p class="muted-copy" id="locationMessage">PingRelay is online. It will show the latest report as soon as the location source provides one.</p>
           <div class="coordinates-box" id="coordinatesBox" hidden>
             <div><span class="micro-label">COORDINATES</span><strong id="coordinatesText">—</strong></div>
             <button class="mini-icon-button" id="copyCoordinates" title="Copy coordinates" aria-label="Copy coordinates"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
@@ -46,6 +46,7 @@
           <div class="detail-row"><span>Last reported</span><strong id="lastReported">Not available</strong></div>
           <div class="detail-row"><span>Report age</span><strong id="reportAge">—</strong></div>
           <div class="detail-row"><span>Source</span><strong id="reportSource">—</strong></div>
+          <div class="detail-row"><span>Last checked</span><strong id="lastChecked">—</strong></div>
           <div class="detail-row"><span>Email recipients</span><strong id="recipientCount">2 configured</strong></div>
         </section>
 
@@ -76,10 +77,10 @@
         <div class="map-title-chip"><span class="map-title-icon"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 3l6 3 6-3v14.5L15 21l-6-3-6 3V6.5Z"/><path d="M9 3v15m6-12v15"/></svg></span><span><strong>Location map</strong><small id="mapSubtitle">Waiting for device data</small></span></div>
         <div class="map-toolbar">
           <button class="map-tool" id="locateButton" title="Center on tracker" aria-label="Center on tracker" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
-          <button class="map-tool" id="mapRefreshButton" title="Refresh location" aria-label="Refresh location"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
+          <button class="map-tool" id="mapRefreshButton" title="Check for the latest location report" aria-label="Check for the latest location report"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
         </div>
       </div>
-      <div class="map-empty-state" id="mapEmptyState"><div class="empty-map-symbol"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><strong>Waiting for your FineTrack</strong><span>The map will center on the last reported coordinates when a real report is available.</span></div>
+      <div class="map-empty-state" id="mapEmptyState"><div class="empty-map-symbol"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></div><strong>Waiting for a location report</strong><span>Use Refresh to re-read the latest report available from your configured location source.</span></div>
       <div class="map-attribution-note">Map tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
       <div class="map-bottom-card" id="mapBottomCard" hidden><div class="map-bottom-copy"><span class="micro-label">LAST REPORTED POSITION</span><strong id="mapBottomCoordinates">—</strong><small id="mapBottomAge">—</small></div><a id="mapBottomLink" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></a></div>
     </main>
@@ -88,8 +89,8 @@
   <div class="overlay" id="unlockOverlay" role="dialog" aria-modal="true" aria-labelledby="unlockTitle">
     <form class="dialog-card unlock-card" id="unlockForm">
       <div class="dialog-brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span></div>
-      <div class="dialog-kicker">PRIVATE TAILSCALE DASHBOARD</div>
-      <h1 id="unlockTitle">Unlock FineTrack</h1>
+      <div class="dialog-kicker">PINGRELAY · PRIVATE TAILSCALE DASHBOARD</div>
+      <h1 id="unlockTitle">Unlock PingRelay</h1>
       <p>Enter the private dashboard token configured on your Raspberry Pi. It is kept only in this browser tab's session storage.</p>
       <label for="tokenInput">Dashboard access token</label>
       <input id="tokenInput" type="password" autocomplete="current-password" placeholder="Paste your bearer token" required>
@@ -112,6 +113,13 @@
     <form class="dialog-card settings-card" id="settingsForm">
       <div class="settings-heading"><div><div class="dialog-kicker">PREFERENCES</div><h2 id="settingsTitle">Dashboard settings</h2></div><button type="button" class="icon-button" id="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
       <div class="settings-body">
+        <section class="settings-group"><h3>Device</h3>
+          <label for="deviceNameInput">Device display name</label>
+          <input id="deviceNameInput" type="text" maxlength="80" required>
+          <label for="timezoneInput">Display time zone (IANA)</label>
+          <input id="timezoneInput" type="text" maxlength="64" placeholder="Asia/Ho_Chi_Minh" required>
+          <p class="settings-hint">Use an IANA time-zone name, for example Asia/Ho_Chi_Minh or UTC.</p>
+        </section>
         <section class="settings-group"><h3>Location reporting</h3>
           <label for="maxAgeInput">Maximum report age <span class="input-suffix">minutes</span></label>
           <input id="maxAgeInput" type="number" min="1" max="10080" required>
@@ -121,9 +129,11 @@
           <select id="precisionInput"><option value="4">4 decimal places</option><option value="5">5 decimal places</option><option value="6">6 decimal places</option><option value="7">7 decimal places</option><option value="8">8 decimal places</option></select>
         </section>
         <section class="settings-group"><h3>Dashboard</h3>
-          <label for="refreshInput">Automatic refresh</label>
+          <label for="refreshInput">Automatic refresh interval</label>
           <select id="refreshInput"><option value="10">Every 10 seconds</option><option value="15">Every 15 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option><option value="600">Every 10 minutes</option></select>
-          <p class="settings-hint">Refresh checks for new reports; it does not force the FineTrack to update its Find My location.</p>
+          <label for="mapZoomInput">Default map zoom</label>
+          <select id="mapZoomInput"><option value="10">10 · City</option><option value="12">12 · District</option><option value="14">14 · Neighborhood</option><option value="15">15 · Streets</option><option value="17">17 · Buildings</option><option value="19">19 · Close-up</option></select>
+          <p class="settings-hint">Refresh checks the configured source; it cannot force Apple Find My or nearby devices to generate a new report.</p>
         </section>
         <section class="settings-group"><h3>Email delivery</h3>
           <div class="readonly-row"><span>Sender</span><strong id="settingsSender">—</strong></div>
@@ -131,7 +141,7 @@
           <textarea id="recipientsInput" rows="3" required></textarea>
           <label for="subjectInput">Email subject</label>
           <input id="subjectInput" type="text" maxlength="180" required>
-          <p class="settings-hint">Available subject placeholder: <code>{device_name}</code>. SMTP credentials remain in the Pi's protected .env file.</p>
+          <p class="settings-hint">Available placeholder: <code>{device_name}</code>. SMTP credentials remain in the Pi's protected .env file.</p>
         </section>
         <div class="settings-error" id="settingsError" role="alert"></div>
       </div>
