@@ -258,16 +258,13 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
 
 
 def export_location_history_gpx(entries: list[dict[str, Any]]) -> str:
-    """Serialize ordered history entries as a GPX 1.1 track of observed reports."""
+    """Export each observed report as a GPX waypoint, not an inferred travel track."""
     names = {str(entry.get("device_name", "Tracker"))[:80] for entry in entries}
-    track_name = _safe_xml_text(next(iter(names)) if len(names) == 1 else "PingRelay location history")
+    export_name = _safe_xml_text(next(iter(names)) if len(names) == 1 else "PingRelay location history")
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<gpx version="1.1" creator="PingRelay" xmlns="http://www.topografix.com/GPX/1/1">',
-        f"<metadata><name>{escape(track_name)}</name></metadata>",
-        "<trk>",
-        f"<name>{escape(track_name)}</name>",
-        "<trkseg>",
+        f"<metadata><name>{escape(export_name)}</name></metadata>",
     ]
     for entry in entries:
         reported = _parse_time(entry.get("last_reported_at"))
@@ -276,14 +273,16 @@ def export_location_history_gpx(entries: list[dict[str, Any]]) -> str:
         latitude = float(entry["latitude"])
         longitude = float(entry["longitude"])
         timestamp = reported.isoformat().replace("+00:00", "Z")
+        device_name = _safe_xml_text(str(entry.get("device_name", "Tracker"))[:80])
         parts.extend([
-            f'<trkpt lat="{latitude:.8f}" lon="{longitude:.8f}">',
+            f'<wpt lat="{latitude:.8f}" lon="{longitude:.8f}">',
+            f"<name>{escape(device_name)}</name>",
             f"<time>{timestamp}</time>",
-            "</trkpt>",
+            "<desc>Observed location report. The route between reports is unknown.</desc>",
+            "</wpt>",
         ])
-    parts.extend(["</trkseg>", "</trk>", "</gpx>"])
+    parts.append("</gpx>")
     return "\n".join(parts) + "\n"
-
 
 def clear_location_history(path: Path) -> None:
     if path.exists():
