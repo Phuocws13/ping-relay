@@ -71,7 +71,8 @@ def _validate_trackers(config: dict[str, Any]) -> None:
         name = tracker.get("name")
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or any(ord(ch) < 32 for ch in name):
             raise ConfigError(f"{prefix}.name must be 1–80 printable characters")
-        if tracker.get("provider") not in {"json_file", "findmy"}:
+        provider = tracker.get("provider", config["location"].get("provider", "json_file"))
+        if provider not in {"json_file", "findmy"}:
             raise ConfigError(f"{prefix}.provider must be json_file or findmy")
         enabled = tracker.get("enabled", True)
         if not isinstance(enabled, bool):
