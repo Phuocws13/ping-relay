@@ -210,7 +210,7 @@ class TrackerRegistryTests(unittest.TestCase):
     def test_tracker_settings_reject_newlines_and_invalid_subject_placeholders(self):
         config = multi_config()
         with self.assertRaises(ValueError):
-            _validate_settings_update(config, {"device_name": "Spare\\ntracker"}, "spare")
+            _validate_settings_update(config, {"device_name": "Spare\ntracker"}, "spare")
         with self.assertRaises(ValueError):
             _validate_settings_update(config, {"subject": "Bad {unknown}"}, "spare")
 
