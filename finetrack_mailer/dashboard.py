@@ -24,7 +24,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .models import LocationError
-from .history import clear_location_history, query_location_history, record_location_report
+from .history import (
+    clear_location_history,
+    export_location_history_csv,
+    export_location_history_gpx,
+    query_location_history,
+    record_location_report,
+)
 
 
 
@@ -420,6 +426,29 @@ def _load_dashboard_settings(config: dict[str, Any], path: Path, logger: logging
         return config
 
 
+def _history_date_window(
+    query: dict[str, list[str]], zone: ZoneInfo, retention_days: int
+) -> tuple[date | None, date | None, datetime | None, datetime | None]:
+    start_text = query.get("from", [""])[0].strip()
+    end_text = query.get("to", [""])[0].strip()
+    start_day = date.fromisoformat(start_text) if start_text else None
+    end_day = date.fromisoformat(end_text) if end_text else None
+    if not start_text and not end_text:
+        end_day = datetime.now(zone).date()
+        start_day = end_day - timedelta(days=retention_days)
+    if start_day and end_day and start_day > end_day:
+        raise ValueError("History start date must not be after its end date")
+    start_time = (
+        datetime.combine(start_day, datetime.min.time(), tzinfo=zone)
+        if start_day else None
+    )
+    end_time = (
+        datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+        if end_day else None
+    )
+    return start_day, end_day, start_time, end_time
+
+
 def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) -> None:
     settings = config["webhook"]
     if not settings.get("enabled", False):
@@ -482,6 +511,16 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
             self._security_headers()
             for header, value in (extra_headers or {}).items():
                 self.send_header(header, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _download(self, body: bytes, content_type: str, filename: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self._security_headers()
             self.end_headers()
             self.wfile.write(body)
 
@@ -696,6 +735,45 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
             if request_path == "/api/history":
                 self._reply(200, {"ok": True, "events": _read_activity(activity_path)})
                 return
+            if request_path == "/api/location-history/export":
+                with shared["lock"]:
+                    current_config = copy.deepcopy(shared["config"])
+                dashboard_settings = current_config.get("dashboard", {})
+                retention = int(dashboard_settings.get("history_retention_days", 7))
+                zone = ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                export_format = query.get("format", ["csv"])[0].strip().lower()
+                if export_format not in {"csv", "gpx"}:
+                    self._reply(400, {"ok": False, "error": "unsupported_history_export_format"})
+                    return
+                try:
+                    start_day, end_day, start_time, end_time = _history_date_window(query, zone, retention)
+                    with shared["history_lock"]:
+                        entries, total_count = query_location_history(
+                            location_history_path, retention, start_time, end_time, limit=20000
+                        )
+                    if export_format == "csv":
+                        body_text = export_location_history_csv(entries)
+                        content_type = "text/csv; charset=utf-8"
+                        extension = "csv"
+                    else:
+                        body_text = export_location_history_gpx(entries)
+                        content_type = "application/gpx+xml; charset=utf-8"
+                        extension = "gpx"
+                    first_day = start_day.isoformat() if start_day else "all"
+                    last_day = end_day.isoformat() if end_day else "dates"
+                    filename = f"pingrelay-history-{first_day}-to-{last_day}.{extension}"
+                    body = body_text.encode("utf-8")
+                    logger.info(
+                        "Location history exported (%s, %d report(s))",
+                        export_format, total_count
+                    )
+                    self._download(body, content_type, filename)
+                except (OSError, ValueError, OverflowError):
+                    logger.exception("Could not export private location history")
+                    self._reply(400, {"ok": False, "error": "location_history_export_failed"})
+                return
+
             if request_path == "/api/location-history":
                 with shared["lock"]:
                     current_config = copy.deepcopy(shared["config"])
@@ -705,26 +783,8 @@ def run_dashboard(config: dict[str, Any], root: Path, logger: logging.Logger) ->
                 refresh_seconds = int(dashboard_settings.get("refresh_seconds", 30))
                 zone = ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-                start_text = query.get("from", [""])[0].strip()
-                end_text = query.get("to", [""])[0].strip()
                 try:
-                    start_day = date.fromisoformat(start_text) if start_text else None
-                    end_day = date.fromisoformat(end_text) if end_text else None
-                    if not start_text and not end_text:
-                        # Include the full rolling retention window, including
-                        # the previous calendar day when the interval crosses midnight.
-                        end_day = datetime.now(zone).date()
-                        start_day = end_day - timedelta(days=retention)
-                    if start_day and end_day and start_day > end_day:
-                        raise ValueError("History start date must not be after its end date")
-                    start_time = (
-                        datetime.combine(start_day, datetime.min.time(), tzinfo=zone)
-                        if start_day else None
-                    )
-                    end_time = (
-                        datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
-                        if end_day else None
-                    )
+                    start_day, end_day, start_time, end_time = _history_date_window(query, zone, retention)
                 except (ValueError, OverflowError):
                     self._reply(400, {"ok": False, "error": "invalid_history_date_range"})
                     return
