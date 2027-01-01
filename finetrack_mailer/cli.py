@@ -21,11 +21,11 @@ from .dashboard import run_dashboard
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="finetrack",
-        description="Private FineTrack map dashboard and location-to-email service. The live Find My provider is a separate integration step.",
+        prog="ping-relay",
+        description="Private PingRelay location dashboard and notification service. The live Find My provider is a separate integration step.",
     )
     parser.add_argument("--config", type=Path, default=None, help="Path to config.json (default: project config.json)")
-    parser.add_argument("--version", action="version", version=f"FineTrack Mailer {__version__}")
+    parser.add_argument("--version", action="version", version=f"PingRelay {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("check", help="Validate configuration and show readiness")
@@ -76,7 +76,7 @@ def _print_status(config: dict, root: Path) -> None:
         provider_state = "Find My provider: selected but not integrated"
 
     webhook = config["webhook"]
-    print(f"FineTrack Mailer {__version__}")
+    print(f"PingRelay {__version__}")
     print(f"Location provider: {provider_state}")
     sender = str(config['email'].get('sender', '')).lower()
     recipients = [str(item).lower() for item in config['email'].get('recipients', [])]
@@ -96,7 +96,7 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "generate-token":
         print(secrets.token_urlsafe(36))
-        print("Copy this into FTRACK_WEBHOOK_TOKEN in .env. It unlocks the dashboard/API. Do not paste it into chat or commit it.")
+        print("Copy this into FTRACK_WEBHOOK_TOKEN in .env. It unlocks the private PingRelay dashboard/API. Keep it secret and never commit it.")
         return 0
 
     logger = setup_logging(config, root)
@@ -157,6 +157,6 @@ def main() -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
-        logging.getLogger("finetrack-mailer").exception("Unexpected failure")
+        logging.getLogger("ping-relay").exception("Unexpected failure")
         print(f"Unexpected error: {exc.__class__.__name__}: {exc}", file=sys.stderr)
         return 1
