@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 0.8.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 0.9.0.** The dashboard, email delivery, settings, and refresh workflows are implemented. The UGREEN FineTrack Duo 2 / Apple Find My adapter is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -18,7 +18,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
-- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback.
+- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
@@ -47,7 +47,7 @@ PingRelay map dashboard + authenticated API
 Raspberry Pi Zero 2 W
 ```
 
-The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Straight line segments connect observed reports only; PingRelay does not infer the path taken between reports. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
+The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Straight line segments connect observed reports only; PingRelay does not infer the path taken between reports. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 
 **Refresh does not force Apple Find My, nearby Apple devices, or the accessory to create a new location report.** Find My is a crowdsourced network, and reports can be delayed or unavailable.
 
@@ -188,10 +188,13 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
+- CSV and GPX history exports are served only through the authenticated API. Export files contain precise coordinates and timestamps; store and share them as private location data.
 - Location history is disabled by default. When enabled in Dashboard Settings, the PingRelay service checks the configured provider in the background at the Automatic refresh interval and stores only unique real reports in `data/location_history.jsonl`, even when no browser is connected. Simulated TEST reports are excluded. Collection stops when the setting is disabled or the service stops. Retention is 1, 3, 7, or 14 days (7 by default). Clearing or expiring a report does not immediately re-add an unchanged source report: a private, permission-restricted SHA-256 checkpoint in `data/location_history.jsonl.cursor` remembers only its fingerprint, not its coordinates. This is precise location data: keep it private and use the shortest retention that meets your needs.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
+
+- **0.9.0** — Authenticated CSV and GPX exports for the selected location-history date range, with safer metadata encoding and export tests.
 
 - **0.8.0** — Date-filtered location-history explorer with a route polyline, report-point selection, timeline playback, and a polished accessible motion system.
 - **0.7.0** — Background location-history collection while the service is running, independent of browser activity; uses the configured automatic-refresh interval and remains opt-in.
