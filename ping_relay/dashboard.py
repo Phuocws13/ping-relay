@@ -415,7 +415,7 @@ def _validate_settings_update(
 
     if "device_name" in payload:
         value = payload["device_name"]
-        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\\r\\n"):
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or any(ch in value for ch in "\r\n"):
             raise ValueError("Tracker display name must be 1–80 characters on one line")
         target_device["name"] = value.strip()
 
@@ -482,7 +482,7 @@ def _validate_settings_update(
                 raise ValueError("Every recipient must be an email address")
             address = item.strip()
             _, parsed = parseaddr(address)
-            if parsed != address or "@" not in address or any(ch in address for ch in "\\r\\n"):
+            if parsed != address or "@" not in address or any(ch in address for ch in "\r\n"):
                 raise ValueError(f"Invalid recipient email address: {address[:80]}")
             if address.lower().endswith("@example.com") or address.lower().startswith("your-"):
                 raise ValueError("Example placeholder addresses cannot be saved")
@@ -495,9 +495,9 @@ def _validate_settings_update(
 
     if "subject" in payload:
         value = payload["subject"]
-        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\\r\\n"):
+        if not isinstance(value, str) or not value.strip() or len(value) > 180 or any(ch in value for ch in "\r\n"):
             raise ValueError("Email subject must be 1–180 characters on one line")
-        placeholders = re.findall(r"\\{([^{}]+)\\}", value)
+        placeholders = re.findall(r"\{([^{}]+)\}", value)
         if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
         try:
