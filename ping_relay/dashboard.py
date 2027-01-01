@@ -1165,13 +1165,13 @@ def run_dashboard(
                 requested_tracker = query.get("tracker_id", [None])[0]
                 with shared["lock"]:
                     current_config = copy.deepcopy(shared["config"])
-                    try:
-                        payload = _dashboard_status_payload(
-                            current_config, root, requested_tracker, shared=shared
-                        )
-                    except ValueError as exc:
-                        self._reply(400, {"ok": False, "error": str(exc)[:160]})
-                        return
+                try:
+                    payload = _dashboard_status_payload(
+                        current_config, root, requested_tracker, shared=shared
+                    )
+                except ValueError as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:160]})
+                    return
                 self._reply(200, payload)
                 return
             if request_path == "/api/history":
