@@ -220,7 +220,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn("function loadMapLibrary()", self.javascript)
         self.assertIn("loadMapLibrary()", self.javascript)
         self.assertIn("if (map || !authenticated) return;", self.javascript)
-        self.assertNotIn("  initMap();\\n  applyTheme", self.javascript)
+        self.assertNotRegex(self.javascript, r"(?m)^  initMap\(\);$")
 
     def test_public_session_probe_does_not_disclose_dashboard_username(self):
         self.assertIn('"authenticated": bool(username)', self.server)

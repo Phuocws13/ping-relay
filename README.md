@@ -19,7 +19,8 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
-- A standalone login-first screen: dashboard content is hidden and inert until authentication succeeds; username/password login uses salted PBKDF2-SHA256 verification, expiring HttpOnly sessions, login throttling, and same-origin checks.\n- Leaflet scripts, OpenStreetMap tiles, location data, settings, and activity are not requested or displayed until a valid session is confirmed.
+- A standalone login-first screen: dashboard content is hidden and inert until authentication succeeds; username/password login uses salted PBKDF2-SHA256 verification, expiring HttpOnly sessions, login throttling, and same-origin checks.
+- Leaflet scripts, OpenStreetMap tiles, location data, settings, and activity are not requested or displayed until a valid session is confirmed.
 - Bearer-authenticated API access retained for existing integrations; public `/health` exposes only basic service health.
 - SMTP email with HTML and plain-text templates.
 - Activity feed records actions and timestamps, not coordinates or map links.

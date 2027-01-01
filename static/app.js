@@ -366,8 +366,7 @@
     try {
       const [status, history] = await Promise.all([
         api("/api/status"),
-        api("/api/history"),
-        loadMapLibrary()
+        api("/api/history")
       ]);
       if (!authenticated) return;
 
@@ -377,13 +376,21 @@
       shell.removeAttribute("aria-hidden");
       $("unlockOverlay").classList.add("hidden");
 
-      initMap();
       renderStatus(status);
       renderHistory(history.events);
       setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
-      window.setTimeout(() => { if (map) map.invalidateSize(); }, 120);
+
+      // Map delivery is independent of authentication and dashboard data loading.
+      // A slow/unavailable CDN must not keep a correctly authenticated user locked out.
+      loadMapLibrary().then(() => {
+        if (!authenticated) return;
+        initMap();
+        const report = currentStatus?.location?.report;
+        if (map && report) updateMapMarker(report, currentStatus.location.state);
+        window.setTimeout(() => { if (authenticated && map) map.invalidateSize(); }, 120);
+      });
     } catch (error) {
       if (authenticated) {
         authenticated = false;
