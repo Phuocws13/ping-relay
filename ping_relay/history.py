@@ -175,6 +175,14 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
         "is_old": report.get("is_old") is True,
         "sample_count": int(report.get("sample_count", 1)) if isinstance(report.get("sample_count", 1), int) and not isinstance(report.get("sample_count", 1), bool) else 1,
         "battery_status": battery_status if isinstance(battery_status, int) and not isinstance(battery_status, bool) and battery_status in {0, 1, 2, 3, 4} else None,
+        "end_timestamp": (
+            _parse_time(report.get("end_timestamp")).isoformat()
+            if _parse_time(report.get("end_timestamp")) is not None else None
+        ),
+        "location_finished": (
+            report.get("location_finished")
+            if isinstance(report.get("location_finished"), bool) else None
+        ),
     })
     _atomic_write(path, entries[-_MAX_HISTORY_ENTRIES:])
     _write_checkpoint(path, fingerprint)
@@ -249,7 +257,8 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
     writer.writerow([
         "device_name", "latitude", "longitude", "reported_at_utc",
         "recorded_at_utc", "source", "accuracy_meters", "sample_count",
-        "is_inaccurate", "is_old", "battery_status", "google_maps_url",
+        "is_inaccurate", "is_old", "battery_status", "end_timestamp_utc",
+        "location_finished", "google_maps_url",
     ])
     for entry in entries:
         reported = _parse_time(entry.get("last_reported_at"))
@@ -270,6 +279,11 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
             "true" if entry.get("is_inaccurate") is True else "false",
             "true" if entry.get("is_old") is True else "false",
             "" if entry.get("battery_status") is None else str(entry.get("battery_status")),
+            (
+                _parse_time(entry.get("end_timestamp")).isoformat().replace("+00:00", "Z")
+                if _parse_time(entry.get("end_timestamp")) is not None else ""
+            ),
+            "" if entry.get("location_finished") is None else ("true" if entry.get("location_finished") is True else "false"),
             f"https://www.google.com/maps?q={latitude:.8f},{longitude:.8f}",
         ])
     return output.getvalue()
