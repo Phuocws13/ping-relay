@@ -39,6 +39,20 @@ from .history import (
     query_location_history,
     record_location_report,
 )
+from .geofences import (
+    GeofenceError,
+    deliver_geofence_alert,
+    evaluate_geofences,
+    geofence_state_path,
+    geofence_state_summary,
+    geofence_visits,
+    geofences_path,
+    load_geofences,
+    recent_geofence_events,
+    remove_geofence_state,
+    save_geofences,
+    validate_geofence,
+)
 
 
 
@@ -178,9 +192,13 @@ def _record_history_if_enabled(status: dict[str, Any], config: dict[str, Any], p
 
 def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
                           history_lock: Any, logger: logging.Logger) -> None:
-    """Poll each enabled tracker and save its report to an isolated history file."""
-    if not config.get("dashboard", {}).get("history_enabled", False):
+    """Collect history and evaluate configured geofences without browser activity."""
+    history_enabled = bool(config.get("dashboard", {}).get("history_enabled", False))
+    zones = load_geofences(geofences_path(root))
+    if not history_enabled and not zones:
         return
+
+    zones_by_id = {zone["id"]: zone for zone in zones}
     for entry in list_trackers(config, include_disabled=False):
         current_path = tracker_history_path(root, config, entry["id"])
         scoped = tracker_config(config, entry["id"])
@@ -188,6 +206,50 @@ def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
         status["tracker_id"] = entry["id"]
         status["tracker_name"] = entry["name"]
         _record_history_if_enabled(status, scoped, current_path, history_lock, logger)
+
+        report = status.get("report")
+        if not report or not zones:
+            continue
+        try:
+            with history_lock:
+                events = evaluate_geofences(
+                    geofence_state_path(root),
+                    zones,
+                    report,
+                    entry["id"],
+                    entry["name"],
+                    max_report_age_minutes=int(scoped.get("location", {}).get("max_age_minutes", 360)),
+                )
+        except (OSError, ValueError):
+            logger.exception("Could not evaluate geofences for tracker %s", entry["id"])
+            continue
+
+        for event in events:
+            zone = zones_by_id.get(event["geofence_id"], {})
+            try:
+                _append_activity(_activity_path(root, config), {
+                    "timestamp": event["timestamp"],
+                    "kind": "success" if event["event"] == "entry" else "warning",
+                    "title": f"{event['tracker_name']} {event['event']}ed {event['geofence_name']}",
+                    "detail": (
+                        "Geofence entry detected from a new location report."
+                        if event["event"] == "entry"
+                        else (
+                            f"Geofence exit detected. Visit duration: {event['duration_minutes']} minute(s)."
+                            if event.get("duration_minutes") is not None
+                            else "Geofence exit detected from a new location report."
+                        )
+                    ),
+                })
+            except OSError:
+                logger.exception("Could not record geofence transition activity")
+            try:
+                deliver_geofence_alert(event, zone, scoped, logger)
+            except Exception:
+                logger.exception(
+                    "Geofence email alert failed (zone=%s event=%s)",
+                    event.get("geofence_id"), event.get("event"),
+                )
 
 
 def _history_collection_worker(shared: dict[str, Any], root: Path, path: Path,
@@ -199,14 +261,20 @@ def _history_collection_worker(shared: dict[str, Any], root: Path, path: Path,
         with shared["lock"]:
             current_config = copy.deepcopy(shared["config"])
         dashboard = current_config.get("dashboard", {})
-        enabled = bool(dashboard.get("history_enabled", False))
+        history_enabled = bool(dashboard.get("history_enabled", False))
+        try:
+            geofences_enabled = bool(load_geofences(geofences_path(root)))
+        except GeofenceError:
+            logger.exception("Private geofence definitions could not be loaded")
+            geofences_enabled = False
+        enabled = history_enabled or geofences_enabled
         interval = max(10, min(600, int(dashboard.get("refresh_seconds", 30)))) if enabled else 60
 
         if enabled:
             try:
                 _collect_history_once(current_config, root, path, history_lock, logger)
             except Exception:
-                logger.exception("Background location-history collection failed")
+                logger.exception("Background location-history/geofence collection failed")
 
         # A settings change wakes the worker immediately; otherwise poll at the
         # configured automatic-refresh interval. No browser session is required.
