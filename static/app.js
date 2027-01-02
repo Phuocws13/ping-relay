@@ -99,9 +99,13 @@
     showToast(successMessage, "success");
   }
 
-  function setConnection(online, message) {
-    $("serviceDot").className = `status-dot ${online ? "status-online" : "status-offline"}`;
-    $("serviceStatus").textContent = message;
+  function setConnection(online) {
+    const brandMark = $("serviceBrandMark");
+    if (!brandMark) return;
+    const state = online ? "online" : "offline";
+    brandMark.dataset.serviceStatus = state;
+    brandMark.title = online ? "Ping-relay service online" : "Ping-relay service unreachable";
+    brandMark.setAttribute("aria-label", brandMark.title);
   }
 
   function lockDashboard(message = "Sign in to access your private dashboard.", notifyServer = true) {
@@ -126,7 +130,6 @@
     $("unlockError").textContent = message;
     $("passwordInput").value = "";
     $("unlockOverlay").classList.remove("hidden");
-    setConnection(false, "Dashboard locked");
     window.setTimeout(() => $("passwordInput").focus(), 0);
 
     setDrawerOpen(false, false);
@@ -213,7 +216,16 @@
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    const response = await fetch(path, { ...options, headers, cache: "no-store", credentials: "same-origin" });
+    let response;
+    try {
+      response = await fetch(path, { ...options, headers, cache: "no-store", credentials: "same-origin" });
+    } catch (error) {
+      setConnection(false);
+      throw error;
+    }
+    // Any HTTP response means the Ping-relay service is reachable, even when
+    // an endpoint reports an application or provider error.
+    setConnection(true);
     let payload;
     try { payload = await response.json(); } catch { payload = { ok: false, error: `HTTP ${response.status}` }; }
     if (response.status === 401) {
@@ -1721,7 +1733,6 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
       if (manual) {
         const report = status.location?.report;
@@ -1737,7 +1748,6 @@
       }
     } catch (error) {
       if (error.message !== "Unauthorized" && showErrors) showToast(error.message, "error");
-      if (error.message !== "Unauthorized") setConnection(false, "Cannot reach Raspberry Pi");
     } finally {
       refreshInProgress = false;
       if (manual && refreshButton) {
@@ -1992,7 +2002,6 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
 

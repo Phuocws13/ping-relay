@@ -567,6 +567,32 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
 
 
+    def test_service_health_uses_brand_mark_instead_of_footer_status_row(self):
+        self.assertIn('id="serviceBrandMark"', self.html)
+        self.assertIn('data-service-status="unknown"', self.html)
+        self.assertIn('aria-label="Service status not yet checked"', self.html)
+        self.assertNotIn('id="serviceDot"', self.html)
+        self.assertNotIn('id="serviceStatus"', self.html)
+        self.assertNotIn('class="connection-status"', self.html)
+        self.assertIn("function setConnection(online)", self.javascript)
+        self.assertIn('brandMark.dataset.serviceStatus = state;', self.javascript)
+        self.assertIn('brandMark.title = online ? "Ping-relay service online" : "Ping-relay service unreachable";', self.javascript)
+        self.assertIn('setConnection(true);', self.javascript)
+        self.assertIn('setConnection(false);', self.javascript)
+        api_start = self.javascript.index("async function api(")
+        api_end = self.javascript.index("\n  function configureAutoRefresh(", api_start)
+        api_code = self.javascript[api_start:api_end]
+        self.assertIn("response = await fetch(path,", api_code)
+        self.assertIn("} catch (error) {\n      setConnection(false);", api_code)
+        self.assertIn("setConnection(true);\n    let payload;", api_code)
+        self.assertNotIn("setConnection(false)", self.javascript[self.javascript.index("async function refreshDashboard"):self.javascript.index("function configureAutoRefresh")])
+        self.assertNotIn("Ping-relay online ·", self.javascript)
+        self.assertIn('.brand-mark[data-service-status="online"]', self.css)
+        self.assertIn('.brand-mark[data-service-status="offline"]', self.css)
+        self.assertIn('.brand-mark[data-service-status="unknown"]', self.css)
+        # This dot reports tracker-location state, not Ping-relay service health.
+        self.assertIn('id="deviceDot"', self.html)
+
     def test_password_only_login_and_project_branding(self):
         self.assertIn("<title>Ping-relay __PINGRELAY_HOSTNAME__</title>", self.html)
         self.assertIn('id="unlockTitle">Ping-<strong>relay</strong>', self.html)

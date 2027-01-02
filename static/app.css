@@ -2123,3 +2123,34 @@ html, body { background: #f1f4f8; }
   .map-menu-toggle,
   .map-side-button { transition: none !important; }
 }
+
+
+/* Service health is reflected by the Ping-relay brand mark, not a footer badge. */
+.brand-mark[data-service-status="unknown"] {
+  background: #eef2f6;
+  color: #718096;
+}
+.brand-mark[data-service-status="online"] {
+  background: #e7f8ed;
+  color: #168344;
+  box-shadow: inset 0 0 0 1px #b8ebcb;
+}
+.brand-mark[data-service-status="offline"] {
+  background: #feecec;
+  color: #bd3030;
+  box-shadow: inset 0 0 0 1px #f1c0c0;
+}
+:root[data-theme="dark"] .brand-mark[data-service-status="unknown"] {
+  background: #28364a;
+  color: #a6b6c8;
+}
+:root[data-theme="dark"] .brand-mark[data-service-status="online"] {
+  background: #173b2a;
+  color: #72dda0;
+  box-shadow: inset 0 0 0 1px #286747;
+}
+:root[data-theme="dark"] .brand-mark[data-service-status="offline"] {
+  background: #48272c;
+  color: #ff9b9b;
+  box-shadow: inset 0 0 0 1px #744148;
+}
