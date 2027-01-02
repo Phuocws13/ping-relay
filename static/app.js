@@ -1307,6 +1307,52 @@
     select.value = loadedGeofences.some((zone) => zone.id === previous) ? previous : "";
   }
 
+  function updateGeofenceDatePresetState() {
+    const today = piCalendarToday();
+    const from = $("geofenceVisitFromInput").value;
+    const to = $("geofenceVisitToInput").value;
+    document.querySelectorAll("[data-geofence-days]").forEach((button) => {
+      const days = Number(button.dataset.geofenceDays);
+      const active = [1, 7, 30].includes(days)
+        && from === shiftIsoDate(today, 1 - days)
+        && to === today;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  async function applyGeofenceVisitFilters() {
+    const from = $("geofenceVisitFromInput").value;
+    const to = $("geofenceVisitToInput").value;
+    if (from && to && from > to) {
+      showToast("The report start date must not be after its end date.", "error");
+      return;
+    }
+    const button = $("applyGeofenceVisitFilter");
+    const presets = Array.from(document.querySelectorAll("[data-geofence-days]"));
+    button.disabled = true;
+    presets.forEach((item) => { item.disabled = true; });
+    try {
+      await Promise.all([reloadGeofenceVisits(), reloadGeofenceEvents()]);
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+      presets.forEach((item) => { item.disabled = false; });
+      updateGeofenceDatePresetState();
+    }
+  }
+
+  function applyGeofenceDatePreset(days) {
+    const value = Number(days);
+    if (![1, 7, 30].includes(value)) return;
+    const today = piCalendarToday();
+    $("geofenceVisitFromInput").value = shiftIsoDate(today, 1 - value);
+    $("geofenceVisitToInput").value = today;
+    updateGeofenceDatePresetState();
+    void applyGeofenceVisitFilters();
+  }
+
   function renderGeofenceVisits(data) {
     loadedGeofenceVisits = Array.isArray(data.visits) ? data.visits : [];
     const total = Number(data.total_count ?? loadedGeofenceVisits.length);
@@ -1567,6 +1613,7 @@
       if (!$("geofenceVisitFromInput").value) $("geofenceVisitFromInput").value = shiftIsoDate(today, -29);
       if (!$("geofenceVisitToInput").value) $("geofenceVisitToInput").value = today;
     }
+    updateGeofenceDatePresetState();
     const list = $("geofenceList");
     $("exportGeofencesCsv").disabled = loadedGeofences.length === 0;
     if (!loadedGeofences.length) {
@@ -2198,23 +2245,12 @@
   });
   $("geofenceDrawingCancel").addEventListener("click", () => stopGeofenceDrawing(true));
   $("geofenceDrawingFinish").addEventListener("click", finishGeofenceDrawing);
-  $("applyGeofenceVisitFilter").addEventListener("click", async () => {
-    const from = $("geofenceVisitFromInput").value;
-    const to = $("geofenceVisitToInput").value;
-    if (from && to && from > to) {
-      showToast("The report start date must not be after its end date.", "error");
-      return;
-    }
-    const button = $("applyGeofenceVisitFilter");
-    button.disabled = true;
-    try {
-      await Promise.all([reloadGeofenceVisits(), reloadGeofenceEvents()]);
-    } catch (error) {
-      showToast(error.message, "error");
-    } finally {
-      button.disabled = false;
-    }
+  $("applyGeofenceVisitFilter").addEventListener("click", applyGeofenceVisitFilters);
+  document.querySelectorAll("[data-geofence-days]").forEach((button) => {
+    button.addEventListener("click", () => applyGeofenceDatePreset(button.dataset.geofenceDays));
   });
+  $("geofenceVisitFromInput").addEventListener("change", updateGeofenceDatePresetState);
+  $("geofenceVisitToInput").addEventListener("change", updateGeofenceDatePresetState);
   $("exportGeofenceEventsCsv").addEventListener("click", exportGeofenceEventsCsv);
   $("exportGeofenceVisitsCsv").addEventListener("click", exportGeofenceVisitsCsv);
   $("geofenceForm").addEventListener("submit", async (event) => {

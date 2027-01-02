@@ -83,6 +83,11 @@
           <p class="settings-hint">Only monitor a tracker you own or whose location has been knowingly shared with you.</p>
           <div class="geofence-list" id="geofenceList"></div>
           <p class="history-route-note">Entry and exit alerts use new, recent reports only. A first observation establishes a baseline, and long report gaps are not treated as boundary crossings.</p>
+          <div class="history-presets geofence-date-presets" role="group" aria-label="Quick geofence report date ranges">
+            <button type="button" class="history-preset" data-geofence-days="1" aria-pressed="false">Today</button>
+            <button type="button" class="history-preset" data-geofence-days="7" aria-pressed="false">7 days</button>
+            <button type="button" class="history-preset is-active" data-geofence-days="30" aria-pressed="true">30 days</button>
+          </div>
           <div class="history-filters geofence-report-filters" aria-label="Filter geofence reports">
             <label class="history-date-field" for="geofenceVisitFromInput">From<input id="geofenceVisitFromInput" type="date"></label>
             <label class="history-date-field" for="geofenceVisitToInput">To<input id="geofenceVisitToInput" type="date"></label>

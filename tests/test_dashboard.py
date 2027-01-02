@@ -839,6 +839,21 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn(".map-drawing-panel", self.css)
         self.assertIn(".geofence-report-row", self.css)
 
+    def test_geofence_report_quick_date_presets_use_server_calendar(self):
+        for days in (1, 7, 30):
+            self.assertIn(f'data-geofence-days="{days}"', self.html)
+        self.assertIn('aria-label="Quick geofence report date ranges"', self.html)
+        self.assertIn("function applyGeofenceDatePreset(days)", self.javascript)
+        self.assertIn("const today = piCalendarToday();", self.javascript)
+        self.assertIn('shiftIsoDate(today, 1 - value)', self.javascript)
+        self.assertIn('await Promise.all([reloadGeofenceVisits(), reloadGeofenceEvents()]);', self.javascript)
+        self.assertIn('button.addEventListener("click", () => applyGeofenceDatePreset(button.dataset.geofenceDays));', self.javascript)
+        self.assertIn('$("geofenceVisitFromInput").addEventListener("change", updateGeofenceDatePresetState);', self.javascript)
+        preset_start = self.javascript.index("function applyGeofenceDatePreset(days)")
+        preset_end = self.javascript.index("function renderGeofenceVisits(data)", preset_start)
+        preset_code = self.javascript[preset_start:preset_end]
+        self.assertNotIn('geofenceVisitZoneInput', preset_code)
+
     def test_geofence_event_history_filters_and_coordinate_free_export_are_wired(self):
         self.assertIn('id="geofenceEventList"', self.html)
         self.assertIn('id="geofenceEventStatus"', self.html)

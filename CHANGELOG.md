@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0] - 2027-01-02
+
+- Added one-tap Today, 7-day, and 30-day presets to geofence event and visit reports.
+- Presets use the Pi's server calendar date, preserve the selected zone filter, and refresh both reports together.
+- Manual date edits update the selected preset state; existing date validation and CSV exports remain unchanged.
+
+
 ## [1.24.0] - 2027-01-02
 
 - Recheck Ping-relay service reachability after browser online/offline events, using the authenticated status endpoint rather than the browser's generic network flag.
