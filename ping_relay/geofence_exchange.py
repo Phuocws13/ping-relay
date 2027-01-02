@@ -99,10 +99,18 @@ def _boolean(value: str | None, field: str, default: bool) -> bool:
     raise GeofenceExchangeError(f"{field} must be true or false")
 
 
+def _value(row: dict[str, str], *names: str) -> str | None:
+    for name in names:
+        value = row.get(name)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return None
+
+
 def _number(row: dict[str, str], *names: str) -> float:
     for name in names:
-        value = (row.get(name) or "").strip()
-        if value:
+        value = _value(row, name)
+        if value is not None:
             try:
                 return float(value)
             except ValueError as exc:
@@ -144,6 +152,8 @@ def import_geofences_csv(csv_text: str, tracker_id: str) -> list[dict[str, Any]]
 
     try:
         reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"), newline=""), strict=True)
+        if reader.fieldnames:
+            reader.fieldnames = [str(field or "").strip().lower() for field in reader.fieldnames]
         headers = reader.fieldnames
         if not headers or "name" not in headers or not ({"shape", "type"} & set(headers)):
             raise GeofenceExchangeError("CSV header must include name and shape columns")
@@ -159,7 +169,7 @@ def import_geofences_csv(csv_text: str, tracker_id: str) -> list[dict[str, Any]]
             if None in row:
                 raise GeofenceExchangeError(f"Row {row_number}: unexpected extra CSV columns")
             try:
-                raw_shape = (row.get("shape") or row.get("type") or "").strip().lower()
+                raw_shape = (_value(row, "shape", "type") or "").lower()
                 shape = {
                     "circle": "circle",
                     "area": "polygon",
@@ -170,37 +180,50 @@ def import_geofences_csv(csv_text: str, tracker_id: str) -> list[dict[str, Any]]
                 if shape is None:
                     raise GeofenceExchangeError("shape must be circle, area, or route")
 
-                name = (row.get("name") or "").strip()
-                if row.get("format_version") == "1" and name.startswith("'") and len(name) > 1 and name[1] in "=+-@":
+                name = (_value(row, "name") or "")
+                if _value(row, "format_version") == "1" and name.startswith("'") and len(name) > 1 and name[1] in "=+-@":
                     name = name[1:]
                 payload: dict[str, Any] = {
                     "name": name,
                     "type": shape,
                     "tracker_id": tracker_id,
-                    "enabled": _boolean(row.get("enabled"), "enabled", True),
-                    "notify_on_entry": _boolean(row.get("notify_on_entry"), "notify_on_entry", True),
-                    "notify_on_exit": _boolean(row.get("notify_on_exit"), "notify_on_exit", True),
-                    "email_enabled": _boolean(row.get("email_enabled"), "email_enabled", False),
-                    "dwell_enabled": _boolean(row.get("dwell_enabled"), "dwell_enabled", False),
+                    "enabled": _boolean(_value(row, "enabled"), "enabled", True),
+                    "notify_on_entry": _boolean(_value(row, "notify_on_entry", "onentry"), "notify_on_entry", True),
+                    "notify_on_exit": _boolean(_value(row, "notify_on_exit", "onexit"), "notify_on_exit", True),
+                    "email_enabled": _boolean(_value(row, "email_enabled", "emailenabled"), "email_enabled", False),
+                    "dwell_enabled": _boolean(_value(row, "dwell_enabled", "dwellenabled"), "dwell_enabled", False),
                 }
                 if payload["dwell_enabled"]:
-                    dwell_text = (row.get("dwell_minutes") or "").strip()
+                    dwell_text = _value(row, "dwell_minutes", "dwellminutes") or ""
                     try:
                         payload["dwell_minutes"] = int(dwell_text)
                     except ValueError as exc:
                         raise GeofenceExchangeError("dwell_minutes must be a whole number") from exc
 
                 if shape == "circle":
-                    payload["center"] = {
-                        "latitude": _number(row, "latitude", "center_latitude"),
-                        "longitude": _number(row, "longitude", "center_longitude"),
-                    }
-                    payload["radius_meters"] = _number(row, "radius_meters", "radius")
+                    center_text = _value(row, "center")
+                    if center_text:
+                        try:
+                            center = json.loads(center_text)
+                        except json.JSONDecodeError as exc:
+                            raise GeofenceExchangeError("center contains invalid JSON") from exc
+                        if not isinstance(center, dict):
+                            raise GeofenceExchangeError("center must be a JSON object")
+                        payload["center"] = {
+                            "latitude": center.get("latitude", center.get("lat")),
+                            "longitude": center.get("longitude", center.get("lng")),
+                        }
+                    else:
+                        payload["center"] = {
+                            "latitude": _number(row, "latitude", "center_latitude", "centerlatitude", "center_lat", "center.lat", "lat"),
+                            "longitude": _number(row, "longitude", "center_longitude", "centerlongitude", "center_lng", "center.lng", "lng"),
+                        }
+                    payload["radius_meters"] = _number(row, "radius_meters", "radiusmeters", "radius")
                 elif shape == "polygon":
                     payload["vertices"] = _points(row.get("vertices") or row.get("points") or "", "vertices")
                 else:
                     payload["path"] = _points(row.get("path") or row.get("points") or "", "path")
-                    payload["width_meters"] = _number(row, "width_meters", "width")
+                    payload["width_meters"] = _number(row, "width_meters", "widthmeters", "width")
                 zones.append(validate_geofence(payload))
             except (GeofenceError, GeofenceExchangeError, TypeError, ValueError) as exc:
                 raise GeofenceExchangeError(f"Row {row_number}: {exc}") from exc
