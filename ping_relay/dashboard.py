@@ -50,6 +50,7 @@ from .geofences import (
     load_geofences,
     recent_geofence_events,
     remove_geofence_state,
+    reset_geofence_monitoring_state,
     save_geofences,
     validate_geofence,
 )
@@ -230,7 +231,11 @@ def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
                 _append_activity(_activity_path(root, config), {
                     "timestamp": event["timestamp"],
                     "kind": "success" if event["event"] == "entry" else "warning",
-                    "title": f"{event['tracker_name']} {event['event']}ed {event['geofence_name']}",
+                    "title": (
+                        f"{event['tracker_name']} entered {event['geofence_name']}"
+                        if event["event"] == "entry"
+                        else f"{event['tracker_name']} exited {event['geofence_name']}"
+                    ),
                     "detail": (
                         "Geofence entry detected from a new location report."
                         if event["event"] == "entry"
@@ -1394,9 +1399,14 @@ def run_dashboard(
                             for item in zones:
                                 item["current_state"] = state_summary.get(item["id"], {}).get("inside")
                                 item["last_reported_at"] = state_summary.get(item["id"], {}).get("last_reported_at")
-                                item["visits"] = geofence_visits(
+                                all_visits = geofence_visits(
                                     geofence_state_path(root), selected["id"], item["id"]
-                                )[:20]
+                                )
+                                item["visit_count"] = len(all_visits)
+                                item["total_visit_minutes"] = sum(
+                                    int(visit.get("duration_minutes") or 0) for visit in all_visits
+                                )
+                                item["visits"] = all_visits[:20]
                                 item["recent_events"] = recent_geofence_events(
                                     geofence_state_path(root), selected["id"], item["id"], limit=20
                                 )
@@ -1486,6 +1496,12 @@ def run_dashboard(
                         if existing:
                             zone["created_at"] = existing.get("created_at", zone["created_at"])
                             zone["updated_at"] = datetime.now(timezone.utc).isoformat()
+                            geometry_changed = any(
+                                existing.get(field) != zone.get(field)
+                                for field in ("type", "center", "radius_meters", "vertices", "enabled")
+                            )
+                            if geometry_changed:
+                                reset_geofence_monitoring_state(geofence_state_path(root), zone["id"])
                             zones = [zone if item["id"] == zone["id"] else item for item in zones]
                         else:
                             zones.append(zone)
