@@ -746,10 +746,24 @@
         const index = entries.indexOf(entry);
         const coordinates = escapeHtml(entry.coordinates || "");
         const timestamp = escapeHtml(entry.reported_display || entry.last_reported_at || "");
+        const quality = [];
+        const accuracy = Number(entry.accuracy_meters);
+        if (entry.accuracy_meters !== null && entry.accuracy_meters !== undefined && Number.isFinite(accuracy)) {
+          quality.push("±" + Math.round(accuracy) + " m");
+        }
+        const samples = Number(entry.sample_count);
+        if (Number.isInteger(samples) && samples > 1) quality.push(samples.toLocaleString() + " sightings");
+        if (entry.is_inaccurate === true) quality.push("Low confidence");
+        if (entry.is_old === true) quality.push("Old report");
+        if (entry.location_finished === false) quality.push("Fix not settled");
+        const batteryLabels = { 1: "Battery good", 2: "Battery medium", 3: "Battery low", 4: "Battery critical" };
+        if (batteryLabels[Number(entry.battery_status)]) quality.push(batteryLabels[Number(entry.battery_status)]);
+        const qualityLine = quality.length
+          ? '<small class="history-point-meta">' + escapeHtml(quality.join(" · ")) + '</small>' : "";
         return '<button type="button" class="history-point" data-history-index="' + index
           + '" aria-label="View report ' + (index + 1) + ': ' + coordinates + ', ' + timestamp + '">'
           + '<span class="history-point-dot" aria-hidden="true"></span>'
-          + '<span class="history-point-copy"><strong>' + timestamp + '</strong><small>' + coordinates + '</small></span>'
+          + '<span class="history-point-copy"><strong>' + timestamp + '</strong><small>' + coordinates + '</small>' + qualityLine + '</span>'
           + '<span class="history-point-action">View</span></button>';
       }).join("");
       const priorIndex = previousSelection
