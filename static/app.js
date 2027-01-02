@@ -455,6 +455,10 @@
   }
 
   function setPinpointMode(enabled) {
+    if (enabled && geofenceDrawing) {
+      showToast("Finish or cancel the geofence drawing before dropping a map pin.", "error");
+      return;
+    }
     pinpointMode = Boolean(enabled);
     const button = $("mapPinButton");
     button.classList.toggle("is-active", pinpointMode);
@@ -1149,6 +1153,7 @@
   }
 
   function beginGeofenceDrawing() {
+    setPinpointMode(false);
     if (!map || !window.L) {
       $("geofenceError").textContent = "The map is not ready yet. Try again after it loads.";
       return;
