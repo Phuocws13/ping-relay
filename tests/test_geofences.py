@@ -498,7 +498,7 @@ class GeofenceTests(unittest.TestCase):
             all_events = geofence_events(path, "default")
             self.assertEqual(
                 [(item["geofence_id"], item["event"]) for item in all_events],
-                [("yard", "dwell"), ("home", "exit"), ("home", "entry")],
+                [("home", "entry"), ("yard", "dwell"), ("home", "exit"), ("home", "entry")],
             )
 
 
