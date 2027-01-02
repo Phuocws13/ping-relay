@@ -39,13 +39,14 @@ from .history import (
     query_location_history,
     record_location_report,
 )
-from .geofence_exchange import export_geofences_csv, import_geofences_csv
+from .geofence_exchange import export_geofence_events_csv, export_geofences_csv, import_geofences_csv
 from .geofences import (
     GeofenceError,
     deliver_geofence_alert,
     evaluate_geofences,
     geofence_state_path,
     geofence_state_summary,
+    geofence_events,
     geofence_visits,
     geofences_path,
     load_geofences,
@@ -1391,6 +1392,32 @@ def run_dashboard(
                     logger.exception("Could not read private location history for tracker %s", selected["id"])
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
+            if request_path == "/api/geofences/events/export":
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    start_day, end_day, start_time, end_time = _geofence_date_window(
+                        query, ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                    )
+                    zone_filter = query.get("geofence_id", [None])[0]
+                    with shared["history_lock"]:
+                        zones = [
+                            item for item in load_geofences(geofences_path(root))
+                            if item.get("tracker_id") == selected["id"]
+                        ]
+                        if zone_filter and not any(item["id"] == zone_filter for item in zones):
+                            raise ValueError("Unknown geofence for the selected tracker")
+                        events = geofence_events(
+                            geofence_state_path(root), selected["id"], zone_filter, start_time, end_time
+                        )
+                    content = export_geofence_events_csv(events).encode("utf-8")
+                    filename = f"pingrelay-{selected['id']}-events-{start_day}-{end_day}.csv"
+                    self._download(content, "text/csv; charset=utf-8", filename)
+                except (OSError, ValueError, OverflowError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:180]})
+                return
             if request_path == "/api/geofences/export":
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 try:
@@ -1408,7 +1435,7 @@ def run_dashboard(
                 except (OSError, ValueError) as exc:
                     self._reply(400, {"ok": False, "error": str(exc)[:180]})
                 return
-            if request_path in {"/api/geofences", "/api/geofences/visits"}:
+            if request_path in {"/api/geofences", "/api/geofences/visits", "/api/geofences/events"}:
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 try:
                     with shared["lock"]:
@@ -1466,17 +1493,31 @@ def run_dashboard(
                         )
                         if zone_filter and not any(item["id"] == zone_filter for item in zones):
                             raise ValueError("Unknown geofence for the selected tracker")
-                        visits = geofence_visits(
-                            geofence_state_path(root), selected["id"], zone_filter, start_time, end_time
-                        )
-                    self._reply(200, {
-                        "ok": True,
-                        "tracker_id": selected["id"],
-                        "from": start_day.isoformat(),
-                        "to": end_day.isoformat(),
-                        "visits": visits[:1000],
-                        "total_count": len(visits),
-                    })
+                        if request_path == "/api/geofences/visits":
+                            visits = geofence_visits(
+                                geofence_state_path(root), selected["id"], zone_filter, start_time, end_time
+                            )
+                            response_payload = {
+                                "ok": True,
+                                "tracker_id": selected["id"],
+                                "from": start_day.isoformat(),
+                                "to": end_day.isoformat(),
+                                "visits": visits[:1000],
+                                "total_count": len(visits),
+                            }
+                        else:
+                            events = geofence_events(
+                                geofence_state_path(root), selected["id"], zone_filter, start_time, end_time
+                            )
+                            response_payload = {
+                                "ok": True,
+                                "tracker_id": selected["id"],
+                                "from": start_day.isoformat(),
+                                "to": end_day.isoformat(),
+                                "events": events[:100],
+                                "total_count": len(events),
+                            }
+                    self._reply(200, response_payload)
                 except (OSError, ValueError, OverflowError) as exc:
                     self._reply(400, {"ok": False, "error": str(exc)[:180]})
                 return

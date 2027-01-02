@@ -4,12 +4,12 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.17.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.18.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
 - Full-viewport, Google Maps-inspired map workspace with place/address/coordinate search, a temporary map-pin tool, compact Tracker/History/Geofences/Activity shortcuts, and an on-demand details drawer on desktop and mobile.
-- Private local geofences with circle, polygon and route-corridor boundaries; map-based drawing/editing; click-to-place circle centers; one-click View on map navigation for saved zones; entry/exit events; optional report-confirmed dwell reminders; date-filtered visit reports; coordinate-free CSV exports; and opt-in email alerts; import/export of zone definitions as CSV.
+- Private local geofences with circle, polygon and route-corridor boundaries; map-based drawing/editing; click-to-place circle centers; one-click View on map navigation for saved zones; entry/exit events; optional report-confirmed dwell reminders; a 30-day filtered event log with complete coordinate-free CSV export; date-filtered visit reports and coordinate-free visit exports; and opt-in email alerts; import/export of zone definitions as CSV.
 - Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, local Find My library readiness, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.

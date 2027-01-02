@@ -32,7 +32,8 @@
   let geofenceDrawing = null;
   let geofenceCirclePickMode = false;
   let loadedGeofenceVisits = [];
-  let geofenceVisitsTrackerId = "";
+  let loadedGeofenceEvents = [];
+  let geofenceReportsTrackerId = "";
   let selectedTrackerId = storageGet("localStorage", "pingrelay_active_tracker") || "";
   let lastSelectedTrackerId = "";
   let searchMarker = null;
@@ -1251,6 +1252,14 @@
     return "/api/geofences/visits?" + params.toString();
   }
 
+  function geofenceEventsRequestUrl() {
+    return geofenceVisitsRequestUrl().replace("/api/geofences/visits", "/api/geofences/events");
+  }
+
+  function geofenceEventsExportUrl() {
+    return geofenceVisitsRequestUrl().replace("/api/geofences/visits", "/api/geofences/events/export");
+  }
+
   function updateGeofenceVisitZoneOptions() {
     const select = $("geofenceVisitZoneInput");
     const previous = select.value;
@@ -1290,6 +1299,51 @@
     const data = await api(geofenceVisitsRequestUrl());
     renderGeofenceVisits(data);
     return data;
+  }
+
+  function renderGeofenceEvents(data) {
+    loadedGeofenceEvents = Array.isArray(data.events) ? data.events : [];
+    const total = Number(data.total_count ?? loadedGeofenceEvents.length);
+    const truncated = total > loadedGeofenceEvents.length;
+    $("geofenceEventStatus").textContent = total
+      ? (truncated
+        ? "Showing the newest " + loadedGeofenceEvents.length + " of " + total + " events. Download CSV for the complete filtered log."
+        : total + " event(s) in this date range.")
+      : "No geofence events found for this tracker and date range.";
+    $("geofenceEventList").innerHTML = loadedGeofenceEvents.length
+      ? loadedGeofenceEvents.map((item) => {
+          const zone = loadedGeofences.find((candidate) => candidate.id === item.geofence_id);
+          const route = zone?.type === "corridor";
+          const action = route
+            ? (item.event === "entry" ? "Back on the route" : item.event === "exit" ? "Left the route" : "Still off the route")
+            : (item.event === "entry" ? "Entered" : item.event === "exit" ? "Exited" : "Still outside");
+          const duration = item.duration_minutes === null || item.duration_minutes === undefined
+            ? "" : "Duration " + formatVisitDuration(item.duration_minutes);
+          return '<article class="geofence-report-row"><div><strong>' + escapeHtml(item.geofence_name || "Geofence") + '</strong>'
+            + '<small>' + escapeHtml(action + " · " + formatVisitTime(item.timestamp)) + '</small></div>'
+            + '<div><span>' + escapeHtml(item.tracker_name || "Tracker") + '</span>'
+            + (duration ? '<small>' + escapeHtml(duration) + '</small>' : '') + '</div></article>';
+        }).join("")
+      : '<div class="empty-activity">Entry, exit, and dwell events will appear here after valid reports are observed.</div>';
+    $("exportGeofenceEventsCsv").disabled = loadedGeofenceEvents.length === 0;
+  }
+
+  async function reloadGeofenceEvents() {
+    const data = await api(geofenceEventsRequestUrl());
+    renderGeofenceEvents(data);
+    return data;
+  }
+
+  function exportGeofenceEventsCsv() {
+    if (!loadedGeofenceEvents.length) return;
+    const link = document.createElement("a");
+    link.href = geofenceEventsExportUrl();
+    link.download = "pingrelay-events-" + ($("geofenceVisitFromInput").value || "start")
+      + "-to-" + ($("geofenceVisitToInput").value || "end") + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    showToast("Starting the filtered geofence event CSV download.", "success");
   }
 
   function csvCell(value) {
@@ -1469,14 +1523,11 @@
   function renderGeofences(data) {
     loadedGeofences = Array.isArray(data.zones) ? data.zones : [];
     updateGeofenceVisitZoneOptions();
-    if (geofenceVisitsTrackerId !== selectedTrackerId) {
-      geofenceVisitsTrackerId = selectedTrackerId;
+    if (geofenceReportsTrackerId !== selectedTrackerId) {
+      geofenceReportsTrackerId = selectedTrackerId;
       const today = piCalendarToday();
       if (!$("geofenceVisitFromInput").value) $("geofenceVisitFromInput").value = shiftIsoDate(today, -29);
       if (!$("geofenceVisitToInput").value) $("geofenceVisitToInput").value = today;
-      reloadGeofenceVisits().catch(() => {
-        $("geofenceVisitStatus").textContent = "Visit reports are temporarily unavailable.";
-      });
     }
     const list = $("geofenceList");
     $("exportGeofencesCsv").disabled = loadedGeofences.length === 0;
@@ -1545,7 +1596,7 @@
   async function reloadGeofences() {
     const data = await api(geofenceRequestUrl());
     renderGeofences(data);
-    await reloadGeofenceVisits();
+    await Promise.all([reloadGeofenceVisits(), reloadGeofenceEvents()]);
   }
 
   function openGeofenceEditor(zone = null) {
@@ -2086,19 +2137,20 @@
     const from = $("geofenceVisitFromInput").value;
     const to = $("geofenceVisitToInput").value;
     if (from && to && from > to) {
-      showToast("The visit report start date must not be after its end date.", "error");
+      showToast("The report start date must not be after its end date.", "error");
       return;
     }
     const button = $("applyGeofenceVisitFilter");
     button.disabled = true;
     try {
-      await reloadGeofenceVisits();
+      await Promise.all([reloadGeofenceVisits(), reloadGeofenceEvents()]);
     } catch (error) {
       showToast(error.message, "error");
     } finally {
       button.disabled = false;
     }
   });
+  $("exportGeofenceEventsCsv").addEventListener("click", exportGeofenceEventsCsv);
   $("exportGeofenceVisitsCsv").addEventListener("click", exportGeofenceVisitsCsv);
   $("geofenceForm").addEventListener("submit", async (event) => {
     event.preventDefault();

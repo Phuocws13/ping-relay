@@ -735,6 +735,18 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn(".map-drawing-panel", self.css)
         self.assertIn(".geofence-report-row", self.css)
 
+    def test_geofence_event_history_filters_and_coordinate_free_export_are_wired(self):
+        self.assertIn('id="geofenceEventList"', self.html)
+        self.assertIn('id="geofenceEventStatus"', self.html)
+        self.assertIn('id="exportGeofenceEventsCsv"', self.html)
+        self.assertIn("function renderGeofenceEvents(data)", self.javascript)
+        self.assertIn("function geofenceEventsRequestUrl()", self.javascript)
+        self.assertIn('api(geofenceEventsRequestUrl())', self.javascript)
+        self.assertIn('"/api/geofences/events"', self.server)
+        self.assertIn('"/api/geofences/events/export"', self.server)
+        self.assertIn("export_geofence_events_csv", self.server)
+        self.assertIn('"events": events[:100]', self.server)
+
     def test_corridor_dwell_and_google_maps_pinpoint_controls_are_wired(self):
         self.assertIn('id="mapPinButton"', self.html)
         self.assertIn('placeholder="Search a place or coordinates"', self.html)

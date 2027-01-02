@@ -73,16 +73,25 @@
           <p class="settings-hint">Only monitor a tracker you own or whose location has been knowingly shared with you.</p>
           <div class="geofence-list" id="geofenceList"></div>
           <p class="history-route-note">Entry and exit alerts use new, recent reports only. A first observation establishes a baseline, and long report gaps are not treated as boundary crossings.</p>
+          <div class="history-filters geofence-report-filters" aria-label="Filter geofence reports">
+            <label class="history-date-field" for="geofenceVisitFromInput">From<input id="geofenceVisitFromInput" type="date"></label>
+            <label class="history-date-field" for="geofenceVisitToInput">To<input id="geofenceVisitToInput" type="date"></label>
+            <label class="history-date-field" for="geofenceVisitZoneInput">Zone
+              <select id="geofenceVisitZoneInput"><option value="">All zones</option></select>
+            </label>
+            <button class="history-apply" id="applyGeofenceVisitFilter" type="button">Apply filters</button>
+          </div>
+          <section class="geofence-report" aria-labelledby="geofenceEventHeading">
+            <h3 id="geofenceEventHeading">Event log</h3>
+            <div class="history-export-actions geofence-visit-export">
+              <button type="button" id="exportGeofenceEventsCsv" class="history-export-button" disabled>Download events CSV</button>
+            </div>
+            <p class="history-route-stats" id="geofenceEventStatus">Choose a date range to review geofence events.</p>
+            <div class="geofence-visits-list" id="geofenceEventList"><div class="empty-activity">No event log loaded.</div></div>
+            <p class="history-route-note">The event log is retained locally for 30 days. Its CSV export does not include coordinates.</p>
+          </section>
           <section class="geofence-report" aria-labelledby="geofenceVisitHeading">
             <h3 id="geofenceVisitHeading">Visit report</h3>
-            <div class="history-filters geofence-report-filters" aria-label="Filter geofence visits">
-              <label class="history-date-field" for="geofenceVisitFromInput">From<input id="geofenceVisitFromInput" type="date"></label>
-              <label class="history-date-field" for="geofenceVisitToInput">To<input id="geofenceVisitToInput" type="date"></label>
-              <label class="history-date-field" for="geofenceVisitZoneInput">Zone
-                <select id="geofenceVisitZoneInput"><option value="">All zones</option></select>
-              </label>
-              <button class="history-apply" id="applyGeofenceVisitFilter" type="button">Apply</button>
-            </div>
             <div class="history-export-actions geofence-visit-export">
               <button type="button" id="exportGeofenceVisitsCsv" class="history-export-button" disabled>Download visits CSV</button>
             </div>
