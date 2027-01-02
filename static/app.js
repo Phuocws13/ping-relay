@@ -499,7 +499,7 @@
       showToast("Enter a place name, address, or latitude/longitude coordinates.", "error");
       return;
     }
-    const match = query.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))$/);
+    const match = query.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);
     if (match) {
       pinpointMapLocation(Number(match[1]), Number(match[2]), "Coordinate pinpoint");
       return;
