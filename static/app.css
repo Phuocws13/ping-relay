@@ -1578,3 +1578,8 @@ button, input, textarea, select {
   .map-categories { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
   .map-categories::-webkit-scrollbar { display:none; }
 }
+
+
+.geofence-recent-visits { display:grid; gap:3px; padding-top:2px; }
+.geofence-visit-row { color:#718096; font-size:10px; line-height:1.45; }
+:root[data-theme="dark"] .geofence-visit-row { color:#aab8ca; }
