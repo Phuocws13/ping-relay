@@ -256,8 +256,7 @@ def _parser() -> argparse.ArgumentParser:
     legacy_send.add_argument("--force-stale", action="store_true")
 
     for legacy_name in (
-        "findmy-check", "generate-token", "setup-login",
-        "backup-list", "simulate-location",
+        "findmy-check", "generate-token", "setup-login", "backup-list",
     ):
         legacy = commands.add_parser(legacy_name, help=argparse.SUPPRESS)
         _add_config_option(legacy)
