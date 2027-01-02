@@ -1386,6 +1386,10 @@ def run_dashboard(
                     with shared["lock"]:
                         current_config = copy.deepcopy(shared["config"])
                     selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    scoped_config = tracker_config(current_config, selected["id"])
+                    state_freshness_window = min(
+                        120, int(scoped_config.get("location", {}).get("max_age_minutes", 360))
+                    )
                     zone_filter = query.get("geofence_id", [None])[0]
                     with shared["history_lock"]:
                         zones = [
@@ -1407,7 +1411,7 @@ def run_dashboard(
                                         if state_time.tzinfo is not None and state_time.utcoffset() is not None:
                                             age_minutes = (datetime.now(timezone.utc) - state_time.astimezone(timezone.utc)).total_seconds() / 60
                                             item["state_age_minutes"] = round(age_minutes, 1)
-                                            if 0 <= age_minutes <= 120:
+                                            if 0 <= age_minutes <= state_freshness_window:
                                                 item["current_state"] = state_summary.get(item["id"], {}).get("inside")
                                     except (TypeError, ValueError, OverflowError):
                                         pass
