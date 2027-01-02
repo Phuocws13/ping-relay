@@ -81,8 +81,12 @@ def analyze_location_history(
         ):
             excluded_quality += 1
             continue
+        end_timestamp = _timestamp(entry.get("end_timestamp")) or timestamp
+        if end_timestamp < timestamp:
+            end_timestamp = timestamp
         points.append({
             "timestamp": timestamp,
+            "end_timestamp": end_timestamp,
             "latitude": latitude,
             "longitude": longitude,
             "original_index": original_index,
@@ -94,7 +98,7 @@ def analyze_location_history(
     gaps: list[float] = []
     unobserved_gap_count = 0
     for previous, current in zip(points, points[1:]):
-        gap_seconds = max(0.0, (current["timestamp"] - previous["timestamp"]).total_seconds())
+        gap_seconds = max(0.0, (current["timestamp"] - previous["end_timestamp"]).total_seconds())
         gap_minutes = gap_seconds / 60
         gaps.append(gap_minutes)
         if gap_seconds <= max_gap_seconds:
@@ -132,13 +136,13 @@ def analyze_location_history(
 
         first = points[cluster[0]]
         last = points[cluster[-1]]
-        observed_window = max(0.0, (last["timestamp"] - first["timestamp"]).total_seconds() / 60)
+        observed_window = max(0.0, (last["end_timestamp"] - first["timestamp"]).total_seconds() / 60)
         if len(cluster) >= 2 and observed_window >= min_stop_duration_minutes:
             stops_internal.append({
                 "start_index": cluster[0],
                 "end_index": cluster[-1],
                 "start_at": first["timestamp"].isoformat().replace("+00:00", "Z"),
-                "end_at": last["timestamp"].isoformat().replace("+00:00", "Z"),
+                "end_at": last["end_timestamp"].isoformat().replace("+00:00", "Z"),
                 "latitude": round(sum_lat / len(cluster), 6),
                 "longitude": round(sum_lon / len(cluster), 6),
                 "observed_window_minutes": round(observed_window, 1),
@@ -152,7 +156,7 @@ def analyze_location_history(
         if len(route_points) < 2:
             continue
         route_gaps = [
-            (b["timestamp"] - a["timestamp"]).total_seconds()
+            (b["timestamp"] - a["end_timestamp"]).total_seconds()
             for a, b in zip(route_points, route_points[1:])
         ]
         if any(gap < 0 or gap > max_gap_seconds for gap in route_gaps):
@@ -167,10 +171,10 @@ def analyze_location_history(
             "from_stop": stop_index,
             "to_stop": stop_index + 1,
             "start_at": route_points[0]["timestamp"].isoformat().replace("+00:00", "Z"),
-            "end_at": route_points[-1]["timestamp"].isoformat().replace("+00:00", "Z"),
+            "end_at": route_points[-1]["end_timestamp"].isoformat().replace("+00:00", "Z"),
             "distance_km": round(distance_meters / 1000, 2),
             "observed_window_minutes": round(
-                max(0.0, (route_points[-1]["timestamp"] - route_points[0]["timestamp"]).total_seconds() / 60), 1
+                max(0.0, (route_points[-1]["end_timestamp"] - route_points[0]["timestamp"]).total_seconds() / 60), 1
             ),
             "report_count": len(route_points),
         })
