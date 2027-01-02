@@ -40,6 +40,16 @@ class LocationAnalyticsTests(unittest.TestCase):
         self.assertGreater(result["trips"][0]["distance_km"], 1.0)
         self.assertEqual(result["trips"][0]["report_count"], 3)
 
+    def test_sighting_window_end_timestamp_contributes_to_stop_duration(self):
+        result = analyze_location_history([
+            point("2027-01-01T01:00:00Z", 10.0, 106.0,
+                  end_timestamp="2027-01-01T01:19:00Z", sample_count=3),
+            point("2027-01-01T01:01:00Z", 10.00002, 106.00001,
+                  end_timestamp="2027-01-01T01:20:00Z", sample_count=2),
+        ])
+        self.assertEqual(result["summary"]["detected_stops"], 1)
+        self.assertEqual(result["stops"][0]["observed_window_minutes"], 20.0)
+
     def test_long_report_gap_is_not_connected_or_called_a_stop(self):
         result = analyze_location_history([
             point("2027-01-01T01:00:00Z", 10.0, 106.0),
