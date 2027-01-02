@@ -110,8 +110,8 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         normalized["radius_meters"] = _coordinate(payload.get("radius_meters"), "radius_meters", 10, 100000)
     else:
         vertices = payload.get("vertices")
-        if not isinstance(vertices, list) or not 3 <= len(vertices) <= 100:
-            raise GeofenceError("A polygon needs between 3 and 100 vertices")
+        if not isinstance(vertices, list) or not 3 <= len(vertices) <= 500:
+            raise GeofenceError("A polygon needs between 3 and 500 vertices")
         points = [_point(value, f"vertices[{index}]") for index, value in enumerate(vertices)]
         distinct = {(point["latitude"], point["longitude"]) for point in points}
         if len(distinct) < 3:
@@ -437,6 +437,23 @@ def recent_geofence_events(state_path: Path, tracker_id: str,
     ]
     selected.sort(key=lambda item: str(item.get("timestamp", "")), reverse=True)
     return selected[:max(1, min(200, limit))]
+
+
+def reset_geofence_monitoring_state(state_path: Path, geofence_id: str) -> None:
+    """Reset current state after a boundary/enable change while retaining completed visit records."""
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    if not isinstance(states, dict):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+    for key in list(states):
+        if key.endswith("::" + geofence_id):
+            states.pop(key, None)
+    visits = document.get("visits", [])
+    if isinstance(visits, list):
+        for visit in visits:
+            if visit.get("geofence_id") == geofence_id and visit.get("exit_at") is None:
+                visit["status"] = "interrupted"
+    _atomic_write(state_path, document)
 
 
 def remove_geofence_state(state_path: Path, geofence_id: str) -> None:
