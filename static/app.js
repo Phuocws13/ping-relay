@@ -966,9 +966,14 @@
       const visitTotal = Number(zone.total_visit_minutes || 0);
       const visitText = visitCount
         ? "Last 30 days · " + visitCount + " visit(s) · " + formatVisitDuration(visitTotal) + " total"
-          + (lastVisit ? " · Most recent " + (lastVisit.estimated_start ? "first seen " : "")
-            + formatVisitTime(lastVisit.entry_at) : "")
         : "No visits recorded in the last 30 days";
+      const visitRows = visits.slice(0, 3).map((visit) => {
+        const startLabel = visit.estimated_start ? "First seen " : "Entered ";
+        const endLabel = visit.exit_at ? " · Exited " + formatVisitTime(visit.exit_at) : " · Still inside";
+        const durationLabel = visit.duration_minutes !== null && visit.duration_minutes !== undefined
+          ? " · " + formatVisitDuration(visit.duration_minutes) : "";
+        return '<small class="geofence-visit-row">' + escapeHtml(startLabel + formatVisitTime(visit.entry_at) + endLabel + durationLabel) + '</small>';
+      }).join("");
       const shapeText = zone.type === "circle"
         ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m"
         : "Polygon area";
@@ -979,6 +984,7 @@
         + escapeHtml(state) + '</span></div>'
         + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
         + '<small>' + escapeHtml(visitText) + '</small>'
+        + (visitRows ? '<div class="geofence-recent-visits">' + visitRows + '</div>' : '')
         + '<div class="geofence-card-actions"><button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
         + '</article>';
