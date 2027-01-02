@@ -270,6 +270,8 @@ def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = Fal
         "is_old": report.is_old,
         "sample_count": report.sample_count,
         "battery_status": report.battery_status,
+        "end_timestamp": report.end_timestamp.isoformat() if report.end_timestamp else None,
+        "location_finished": report.location_finished,
     }
     if report.is_test:
         return {
