@@ -2,6 +2,12 @@
 
 All notable project changes are recorded here.
 
+## [1.15.0] - 2027-01-02
+
+- Added automatic satellite-imagery failover: after repeated initial Esri tile failures, the map switches to EOX Sentinel-2 cloudless imagery with visible provider attribution.
+- If both imagery providers fail, the dashboard restores OpenStreetMap streets instead of leaving the map blank; switching Street → Satellite retries Esri.
+- Added regression checks for EOX WMS configuration, both tile-error paths, fallback labels, and street-map recovery.
+
 ## [1.14.0] - 2027-01-02
 
 - Added an optional location-history heatmap for the active tracker and selected date range, aggregated from saved, quality-filtered reports into a bounded adaptive Web Mercator density grid.
