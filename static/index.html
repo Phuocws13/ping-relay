@@ -61,6 +61,13 @@
           <svg class="action-arrow" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
         </button>
 
+        <section class="activity-section geofence-section" id="geofenceSection">
+          <div class="section-heading"><span>Geofences</span><button class="text-button" id="addGeofenceButton" type="button">Add zone</button></div>
+          <p class="muted-copy" id="geofenceStatus">No geofences configured. Add a circle or area to track visits.</p>
+          <div class="geofence-list" id="geofenceList"></div>
+          <p class="history-route-note">Entry and exit alerts use new, recent reports only. A first observation establishes a baseline, and long report gaps are not treated as boundary crossings.</p>
+        </section>
+
         <details class="activity-section activity-disclosure" id="activityDisclosure">
           <summary class="activity-summary"><span>Recent activity</span><span class="activity-summary-meta">Updates automatically</span></summary>
           <div class="activity-list" id="activityList"><div class="empty-activity">No activity yet.</div></div>
@@ -139,6 +146,7 @@
           </div>
           <button type="button" class="map-category is-selected" data-map-section="trackerSection" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span>Tracker</span></button>
           <button type="button" class="map-category" data-map-section="locationHistorySection" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>History</span></button>
+          <button type="button" class="map-category" data-map-section="geofenceSection" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></svg><span>Geofences</span></button>
           <button type="button" class="map-category" data-map-section="activityDisclosure" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span></button>
         </nav>
         <div class="map-toolbar" aria-label="Map controls">
@@ -281,6 +289,46 @@
         <div class="settings-error" id="settingsError" role="alert"></div>
       </div>
       <div class="dialog-actions settings-actions"><button type="button" class="secondary-button" id="cancelSettings">Cancel</button><button type="submit" class="primary-button" id="saveSettings">Save changes</button></div>
+    </form>
+  </div>
+
+  <div class="overlay hidden" id="geofenceOverlay" role="dialog" aria-modal="true" aria-labelledby="geofenceDialogTitle">
+    <form class="dialog-card settings-card geofence-dialog" id="geofenceForm">
+      <div class="settings-heading">
+        <div><div class="dialog-kicker">LOCAL ZONE</div><h2 id="geofenceDialogTitle">Add geofence</h2></div>
+        <button type="button" class="icon-button" id="closeGeofence" aria-label="Close geofence editor"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="settings-body">
+        <input id="geofenceIdInput" type="hidden">
+        <section class="settings-group">
+          <h3>Boundary</h3>
+          <label for="geofenceNameInput">Zone name</label>
+          <input id="geofenceNameInput" type="text" maxlength="60" placeholder="Home, school, or another place" required>
+          <label>Shape</label>
+          <div class="readonly-row"><span>Circle</span><strong>Centre + radius</strong></div>
+          <div class="geofence-coordinate-grid">
+            <label for="geofenceLatitudeInput">Latitude</label>
+            <label for="geofenceLongitudeInput">Longitude</label>
+            <input id="geofenceLatitudeInput" type="number" min="-90" max="90" step="any" required>
+            <input id="geofenceLongitudeInput" type="number" min="-180" max="180" step="any" required>
+          </div>
+          <label for="geofenceRadiusInput">Radius <span class="input-suffix">metres</span></label>
+          <input id="geofenceRadiusInput" type="number" min="10" max="100000" step="1" value="300" required>
+          <p class="settings-hint">Crowdsourced tag locations can jump between sightings. Start with a generous radius and adjust after reviewing visits.</p>
+        </section>
+        <section class="settings-group">
+          <h3>Alerts</h3>
+          <label class="history-toggle" for="geofenceEntryInput"><input id="geofenceEntryInput" type="checkbox" checked> Alert on entry</label>
+          <label class="history-toggle" for="geofenceExitInput"><input id="geofenceExitInput" type="checkbox" checked> Alert on exit</label>
+          <label class="history-toggle" for="geofenceEmailInput"><input id="geofenceEmailInput" type="checkbox"> Send email alerts</label>
+          <p class="settings-hint">Email alerts are off by default. When enabled, entry/exit notices go only to the recipients already configured in PingRelay's Email settings. Alerts contain the zone name and report time, not coordinates.</p>
+        </section>
+        <div class="settings-error" id="geofenceError" role="alert"></div>
+      </div>
+      <div class="dialog-actions settings-actions">
+        <button type="button" class="secondary-button" id="cancelGeofence">Cancel</button>
+        <button type="submit" class="primary-button" id="saveGeofence">Save zone</button>
+      </div>
     </form>
   </div>
 
