@@ -1485,6 +1485,7 @@ def run_dashboard(
                             raise ValueError("That geofence belongs to a different tracker")
                         if existing:
                             zone["created_at"] = existing.get("created_at", zone["created_at"])
+                            zone["updated_at"] = datetime.now(timezone.utc).isoformat()
                             zones = [zone if item["id"] == zone["id"] else item for item in zones]
                         else:
                             zones.append(zone)
