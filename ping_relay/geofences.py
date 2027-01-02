@@ -119,6 +119,9 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         longitude_values = [point["longitude"] for point in points]
         if max(longitude_values) - min(longitude_values) >= 180:
             raise GeofenceError("Polygon longitude span must be less than 180 degrees")
+        if len(distinct) != len(points):
+            raise GeofenceError("Polygon vertices must not repeat")
+        _validate_polygon_geometry(points)
         normalized["vertices"] = points
     return normalized
 
@@ -197,6 +200,67 @@ def haversine_meters(lat_a: float, lon_a: float, lat_b: float, lon_b: float) -> 
     delta_lambda = math.radians(lon_b - lon_a)
     value = math.sin(delta_phi / 2) ** 2 + math.cos(phi_a) * math.cos(phi_b) * math.sin(delta_lambda / 2) ** 2
     return 2 * _EARTH_RADIUS_METERS * math.asin(math.sqrt(min(1.0, max(0.0, value))))
+
+
+def _polygon_cross(a: dict[str, float], b: dict[str, float], c: dict[str, float]) -> float:
+    return (
+        (b["longitude"] - a["longitude"]) * (c["latitude"] - a["latitude"])
+        - (b["latitude"] - a["latitude"]) * (c["longitude"] - a["longitude"])
+    )
+
+
+def _polygon_segments_intersect(
+    a: dict[str, float], b: dict[str, float],
+    c: dict[str, float], d: dict[str, float],
+) -> bool:
+    epsilon = 1e-12
+    ab_c = _polygon_cross(a, b, c)
+    ab_d = _polygon_cross(a, b, d)
+    cd_a = _polygon_cross(c, d, a)
+    cd_b = _polygon_cross(c, d, b)
+    if ((ab_c > epsilon and ab_d < -epsilon) or (ab_c < -epsilon and ab_d > epsilon)) and (
+        (cd_a > epsilon and cd_b < -epsilon) or (cd_a < -epsilon and cd_b > epsilon)
+    ):
+        return True
+
+    def on_segment(start, end, point, cross):
+        return (
+            abs(cross) <= epsilon
+            and min(start["longitude"], end["longitude"]) - epsilon
+            <= point["longitude"] <= max(start["longitude"], end["longitude"]) + epsilon
+            and min(start["latitude"], end["latitude"]) - epsilon
+            <= point["latitude"] <= max(start["latitude"], end["latitude"]) + epsilon
+        )
+
+    return (
+        on_segment(a, b, c, ab_c)
+        or on_segment(a, b, d, ab_d)
+        or on_segment(c, d, a, cd_a)
+        or on_segment(c, d, b, cd_b)
+    )
+
+
+def _validate_polygon_geometry(vertices: list[dict[str, float]]) -> None:
+    """Reject zero-area or self-intersecting polygons before they reach the map."""
+    count = len(vertices)
+    area_twice = sum(
+        vertices[index]["longitude"] * vertices[(index + 1) % count]["latitude"]
+        - vertices[(index + 1) % count]["longitude"] * vertices[index]["latitude"]
+        for index in range(count)
+    )
+    if abs(area_twice) <= 1e-12:
+        raise GeofenceError("Polygon corners must enclose a non-zero area")
+    for first in range(count):
+        a = vertices[first]
+        b = vertices[(first + 1) % count]
+        for second in range(first + 1, count):
+            # Adjacent edges share their intended endpoint and are not crossings.
+            if second == (first + 1) % count or (second + 1) % count == first:
+                continue
+            c = vertices[second]
+            d = vertices[(second + 1) % count]
+            if _polygon_segments_intersect(a, b, c, d):
+                raise GeofenceError("Polygon edges must not cross or touch")
 
 
 def _inside_polygon(latitude: float, longitude: float, vertices: list[dict[str, float]]) -> bool:
