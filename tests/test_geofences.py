@@ -442,12 +442,12 @@ class GeofenceTests(unittest.TestCase):
             }
         }
         cases = (
-            ("entry", "back on the route"),
-            ("exit", "left the route"),
-            ("dwell", "is still off the route"),
+            ("entry", "is back on the route", "back on the route"),
+            ("exit", "left the route", "left the route"),
+            ("dwell", "is still off the route", "still off the route"),
         )
         with patch("ping_relay.geofences.send_message") as send:
-            for event_type, expected in cases:
+            for event_type, expected_body, expected_subject in cases:
                 event = {
                     "event": event_type,
                     "tracker_name": "Tracker",
@@ -457,8 +457,8 @@ class GeofenceTests(unittest.TestCase):
                 }
                 deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
                 message = send.call_args.args[0]
-                self.assertIn(expected, message.get_content())
-                self.assertIn(expected, str(message["Subject"]))
+                self.assertIn(expected_body, message.get_content())
+                self.assertIn(expected_subject, str(message["Subject"]))
             self.assertEqual(send.call_count, 3)
 
     def test_zone_removal_clears_only_matching_zone_state(self):
