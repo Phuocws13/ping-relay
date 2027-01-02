@@ -111,6 +111,13 @@
             <button class="history-apply" id="applyHistoryFilter" type="button">Apply</button>
           </div>
           <p class="history-route-stats" id="historyRouteStats">No reports in this date range.</p>
+          <div class="history-heatmap-controls">
+            <button type="button" class="history-heatmap-toggle" id="historyHeatmapToggle" aria-pressed="false" disabled>Show heatmap</button>
+            <div class="history-heatmap-legend" aria-label="Report density from low to high">
+              <span>Low</span><span class="history-heatmap-gradient" aria-hidden="true"></span><span>High</span>
+            </div>
+          </div>
+          <p class="history-heatmap-status muted-copy" id="historyHeatmapStatus">Only saved, quality-filtered reports are used.</p>
           <section class="history-insights" id="historyInsights" hidden aria-label="Movement insights">
             <div class="history-insight-grid">
               <div class="history-insight-card"><span>Usable reports</span><strong id="historyInsightReports">0</strong></div>
