@@ -589,6 +589,19 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[serve_start:get_start])
         self.assertNotIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[:serve_start])
 
+    def test_lock_dashboard_reveals_login_before_private_state_cleanup(self):
+        lock_start = self.javascript.index("function lockDashboard(")
+        lock_end = self.javascript.index("\n  async function api(", lock_start)
+        lock_code = self.javascript[lock_start:lock_end]
+        login_visible = lock_code.index('$("unlockOverlay").classList.remove("hidden")')
+        cleanup_start = lock_code.index("setDrawerOpen(false, false)")
+        self.assertLess(lock_code.index("shell.hidden = true"), login_visible)
+        self.assertLess(login_visible, cleanup_start)
+        self.assertLess(lock_code.index('$("passwordInput").value = ""'), cleanup_start)
+        self.assertIn('window.setTimeout(() => $("passwordInput").focus(), 0)', lock_code)
+        self.assertIn('id="unlockOverlay"', self.html)
+        self.assertIn('id="passwordInput"', self.html)
+
     def test_sidebar_navigation_and_search_layout(self):
         self.assertIn('class="map-categories sidebar-navigation"', self.html)
         self.assertLess(self.html.index('class="map-categories sidebar-navigation"'),
@@ -596,6 +609,10 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         map_markup = self.html[self.html.index('<main class="map-panel">'):]
         self.assertNotIn('class="map-categories"', map_markup)
         self.assertIn('placeholder="Search places or coordinates"', self.html)
+        self.assertIn("function updateMapSearchPlaceholder()", self.javascript)
+        self.assertIn('window.matchMedia("(max-width: 480px)")', self.javascript)
+        self.assertIn('input.placeholder = compact ? "Search" : "Search places or coordinates";', self.javascript)
+        self.assertIn("text-overflow:ellipsis", self.css)
         self.assertIn(".sidebar-navigation", self.css)
         self.assertIn(".map-search { flex:1 1 360px; width:auto; min-width:0;", self.css)
         self.assertIn('button.blur()', self.javascript)
