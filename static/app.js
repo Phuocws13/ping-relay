@@ -229,6 +229,7 @@
       return;
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
+    map.on("zoomend", updateCorridorMapWidths);
     map.on("click", (event) => {
       if (!pinpointMode || geofenceDrawing) return;
       pinpointMapLocation(event.latlng.lat, event.latlng.lng, "Dropped map pin");
@@ -961,6 +962,23 @@
     return Number.isNaN(parsed.getTime()) ? "Unknown" : parsed.toLocaleString();
   }
 
+  function corridorDisplayWeight(zone) {
+    if (!map || !Array.isArray(zone.path) || !zone.path.length) return 4;
+    const meanLatitude = zone.path.reduce((sum, point) => sum + Number(point.latitude), 0) / zone.path.length;
+    const latitudeScale = Math.max(0.01, Math.cos(meanLatitude * Math.PI / 180));
+    const metersPerPixel = 156543.03392 * latitudeScale / Math.pow(2, map.getZoom());
+    return Math.max(4, Math.min(160, Number(zone.width_meters) / Math.max(metersPerPixel, 0.01)));
+  }
+
+  function updateCorridorMapWidths() {
+    if (!map) return;
+    loadedGeofences.forEach((zone) => {
+      if (zone.type !== "corridor") return;
+      const layer = geofenceLayers.get(zone.id);
+      if (layer) layer.setStyle({ weight: corridorDisplayWeight(zone) });
+    });
+  }
+
   function renderGeofenceMap() {
     if (!map || !window.L) return;
     for (const layer of geofenceLayers.values()) map.removeLayer(layer);
@@ -987,7 +1005,7 @@
       } else if (zone.type === "corridor" && Array.isArray(zone.path)) {
         layer = L.polyline(
           zone.path.map((point) => [Number(point.latitude), Number(point.longitude)]),
-          { color: "#0f766e", weight: 14, opacity: 0.24, lineCap: "round", lineJoin: "round" }
+          { color: "#0f766e", weight: corridorDisplayWeight(zone), opacity: 0.24, lineCap: "round", lineJoin: "round" }
         );
       }
       if (!layer) return;
@@ -1003,6 +1021,7 @@
       layer.addTo(map);
       geofenceLayers.set(zone.id, layer);
     });
+    updateCorridorMapWidths();
   }
 
   function geofenceVisitsRequestUrl() {
@@ -1212,6 +1231,7 @@
       });
     }
     const list = $("geofenceList");
+    $("exportGeofencesCsv").disabled = loadedGeofences.length === 0;
     if (!loadedGeofences.length) {
       $("geofenceStatus").textContent = "No geofences for this tracker yet. Add a circle or polygon area to start recording visits.";
       list.innerHTML = '<div class="empty-activity">Create a zone around a place you want to monitor. Entry and exit detection starts with the next valid report.</div>';
@@ -1250,6 +1270,13 @@
           : "Polygon area · " + (Array.isArray(zone.vertices) ? zone.vertices.length : 0) + " corners";
       const emailText = (zone.email_enabled ? "Email alerts on" : "Email alerts off")
         + (zone.dwell_enabled ? " · Dwell " + Number(zone.dwell_minutes) + " min" : "");
+      const recentEvents = Array.isArray(zone.recent_events) ? zone.recent_events : [];
+      const eventRows = recentEvents.slice(0, 3).map((item) => {
+        const action = zone.type === "corridor"
+          ? (item.event === "entry" ? "Back on the route" : item.event === "exit" ? "Left the route" : "Still off the route")
+          : (item.event === "entry" ? "Entered" : item.event === "exit" ? "Exited" : "Still outside");
+        return '<small class="geofence-event-row">' + escapeHtml(action + " · " + formatVisitTime(item.timestamp)) + '</small>';
+      }).join("");
       return '<article class="geofence-card" data-geofence-card="' + escapeHtml(zone.id) + '">'
         + '<div class="geofence-card-heading"><strong>' + escapeHtml(zone.name) + '</strong>'
         + '<span class="geofence-state ' + (zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
@@ -1257,6 +1284,7 @@
         + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
         + '<small>' + escapeHtml(visitText) + '</small>'
         + (visitRows ? '<div class="geofence-recent-visits">' + visitRows + '</div>' : '')
+        + (eventRows ? '<div class="geofence-recent-events">' + eventRows + '</div>' : '')
         + '<div class="geofence-card-actions">'
         + '<button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
@@ -1730,6 +1758,45 @@
   $("cancelGeofence").addEventListener("click", closeGeofenceEditor);
   $("geofenceOverlay").addEventListener("click", (event) => {
     if (event.target === $("geofenceOverlay")) closeGeofenceEditor();
+  });
+  $("exportGeofencesCsv").addEventListener("click", () => {
+    if (!loadedGeofences.length) return;
+    const params = new URLSearchParams();
+    if (selectedTrackerId) params.set("tracker_id", selectedTrackerId);
+    const link = document.createElement("a");
+    link.href = "/api/geofences/export?" + params.toString();
+    link.download = "pingrelay-" + (selectedTrackerId || "default") + "-geofences.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  });
+  $("importGeofencesButton").addEventListener("click", () => $("importGeofencesFile").click());
+  $("importGeofencesFile").addEventListener("change", async () => {
+    const input = $("importGeofencesFile");
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 512 * 1024) {
+      showToast("CSV files must be 512 KiB or smaller.", "error");
+      input.value = "";
+      return;
+    }
+    if (!window.confirm("Import the geofence definitions from this CSV? They will be added to the selected tracker; existing zones will not be replaced.")) {
+      input.value = "";
+      return;
+    }
+    try {
+      const csv = await file.text();
+      const result = await api("/api/geofences/import", {
+        method: "POST",
+        body: JSON.stringify({ tracker_id: selectedTrackerId, csv })
+      });
+      showToast("Imported " + Number(result.imported_count || 0) + " geofence(s).", "success");
+      await reloadGeofences();
+    } catch (error) {
+      showToast(error.message || "Could not import geofences.", "error");
+    } finally {
+      input.value = "";
+    }
   });
   $("geofenceList").addEventListener("click", (event) => {
     const edit = event.target.closest("[data-geofence-edit]");
