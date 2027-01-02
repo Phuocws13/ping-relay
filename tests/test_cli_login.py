@@ -65,7 +65,7 @@ class PasswordOnlySetupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             target = root / "real-env"
-            original = "PINGRELAY_API_TOKEN=keep-this-value\\n"
+            original = "PINGRELAY_API_TOKEN=keep-this-value\n"
             target.write_text(original, encoding="utf-8")
             (root / ".env").symlink_to(target)
             with patch("ping_relay.cli.getpass", side_effect=[
