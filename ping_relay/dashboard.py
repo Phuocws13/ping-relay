@@ -47,12 +47,11 @@ from .geofences import (
     deliver_geofence_alert,
     evaluate_geofences,
     geofence_state_path,
-    geofence_state_summary,
+    geofence_dashboard_summary,
     geofence_events,
     geofence_visits,
     geofences_path,
     load_geofences,
-    recent_geofence_events,
     remove_geofence_state,
     reset_geofence_monitoring_state,
     reset_geofence_dwell_tracking_state,
@@ -281,10 +280,12 @@ def _record_history_if_enabled(status: dict[str, Any], config: dict[str, Any], p
 
 
 def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
-                          history_lock: Any, logger: logging.Logger) -> None:
+                          history_lock: Any, logger: logging.Logger,
+                          zones: list[dict[str, Any]] | None = None) -> None:
     """Collect history and evaluate configured geofences without browser activity."""
     history_enabled = bool(config.get("dashboard", {}).get("history_enabled", False))
-    zones = load_geofences(geofences_path(root))
+    if zones is None:
+        zones = load_geofences(geofences_path(root))
     if not history_enabled and not zones:
         return
 
@@ -364,16 +365,16 @@ def _history_collection_worker(shared: dict[str, Any], root: Path, path: Path,
         dashboard = current_config.get("dashboard", {})
         history_enabled = bool(dashboard.get("history_enabled", False))
         try:
-            geofences_enabled = bool(load_geofences(geofences_path(root)))
+            zones = load_geofences(geofences_path(root))
         except GeofenceError:
             logger.exception("Private geofence definitions could not be loaded")
-            geofences_enabled = False
-        enabled = history_enabled or geofences_enabled
+            zones = []
+        enabled = history_enabled or bool(zones)
         interval = max(10, min(600, int(dashboard.get("refresh_seconds", 30)))) if enabled else 60
 
         if enabled:
             try:
-                _collect_history_once(current_config, root, path, history_lock, logger)
+                _collect_history_once(current_config, root, path, history_lock, logger, zones=zones)
             except Exception:
                 logger.exception("Background location-history/geofence collection failed")
 
@@ -1528,10 +1529,11 @@ def run_dashboard(
                             item for item in load_geofences(geofences_path(root))
                             if item.get("tracker_id") == selected["id"]
                         ]
-                        state_summary = geofence_state_summary(
-                            geofence_state_path(root), zones, selected["id"]
-                        )
                         if request_path == "/api/geofences":
+                            state_summary, zone_summaries = geofence_dashboard_summary(
+                                geofence_state_path(root), zones, selected["id"],
+                                visit_limit=20, event_limit=20,
+                            )
                             for item in zones:
                                 last_reported_at = state_summary.get(item["id"], {}).get("last_reported_at")
                                 item["last_reported_at"] = last_reported_at
@@ -1547,17 +1549,11 @@ def run_dashboard(
                                                 item["current_state"] = state_summary.get(item["id"], {}).get("inside")
                                     except (TypeError, ValueError, OverflowError):
                                         pass
-                                all_visits = geofence_visits(
-                                    geofence_state_path(root), selected["id"], item["id"]
-                                )
-                                item["visit_count"] = len(all_visits)
-                                item["total_visit_minutes"] = sum(
-                                    int(visit.get("duration_minutes") or 0) for visit in all_visits
-                                )
-                                item["visits"] = all_visits[:20]
-                                item["recent_events"] = recent_geofence_events(
-                                    geofence_state_path(root), selected["id"], item["id"], limit=20
-                                )
+                                summary = zone_summaries.get(item["id"], {})
+                                item["visit_count"] = summary.get("visit_count", 0)
+                                item["total_visit_minutes"] = summary.get("total_visit_minutes", 0)
+                                item["visits"] = summary.get("visits", [])
+                                item["recent_events"] = summary.get("recent_events", [])
                             self._reply(200, {
                                 "ok": True,
                                 "tracker_id": selected["id"],

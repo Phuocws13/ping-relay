@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from collections import deque
 import hashlib
 import io
 import json
@@ -108,18 +109,26 @@ def _atomic_write(path: Path, entries: list[dict[str, Any]]) -> None:
         raise
 
 
-def _load_recent(path: Path, retention_days: int, now: datetime) -> list[dict[str, Any]]:
+def _load_recent_snapshot(
+    path: Path, retention_days: int, now: datetime
+) -> tuple[list[dict[str, Any]], int]:
+    """Load the bounded history window in one pass and report the source line count."""
     if retention_days not in _ALLOWED_RETENTION_DAYS:
         raise ValueError("History retention must be 1, 3, 7, or 14 days")
     cutoff = now - timedelta(days=retention_days)
+    recent_lines: deque[str] = deque(maxlen=_MAX_HISTORY_ENTRIES)
+    original_count = 0
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        with path.open("r", encoding="utf-8") as stream:
+            for line in stream:
+                original_count += 1
+                recent_lines.append(line)
     except FileNotFoundError:
-        return []
+        return [], 0
     except UnicodeDecodeError as exc:
         raise ValueError("Location history file is not valid UTF-8") from exc
     entries: list[dict[str, Any]] = []
-    for line in lines[-_MAX_HISTORY_ENTRIES:]:
+    for line in recent_lines:
         try:
             item = json.loads(line)
         except json.JSONDecodeError:
@@ -135,7 +144,11 @@ def _load_recent(path: Path, retention_days: int, now: datetime) -> list[dict[st
                 or not -90 <= float(latitude) <= 90 or not -180 <= float(longitude) <= 180):
             continue
         entries.append(item)
-    return entries
+    return entries, original_count
+
+
+def _load_recent(path: Path, retention_days: int, now: datetime) -> list[dict[str, Any]]:
+    return _load_recent_snapshot(path, retention_days, now)[0]
 
 
 def record_location_report(path: Path, report: dict[str, Any], retention_days: int = 7,
@@ -245,26 +258,21 @@ def query_location_history(path: Path, retention_days: int = 7,
         raise ValueError("History start time must be earlier than its end time")
 
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    try:
-        original_count = len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
-    except UnicodeDecodeError as exc:
-        raise ValueError("Location history file is not valid UTF-8") from exc
-    entries = _load_recent(path, retention_days, current)
-    if path.exists() and len(entries) != original_count:
+    entries, original_count = _load_recent_snapshot(path, retention_days, current)
+    if len(entries) != original_count:
         _atomic_write(path, entries)
 
-    filtered: list[dict[str, Any]] = []
+    minimum_time = datetime.min.replace(tzinfo=timezone.utc)
+    filtered: list[tuple[datetime, datetime, dict[str, Any]]] = []
     for entry in entries:
         timestamp = _parse_time(entry.get("last_reported_at"))
         if timestamp is None or (start is not None and timestamp < start) or (end is not None and timestamp >= end):
             continue
-        filtered.append(entry)
-    filtered.sort(key=lambda item: (
-        _parse_time(item.get("last_reported_at")) or datetime.min.replace(tzinfo=timezone.utc),
-        _parse_time(item.get("recorded_at")) or datetime.min.replace(tzinfo=timezone.utc),
-    ))
+        recorded = _parse_time(entry.get("recorded_at")) or minimum_time
+        filtered.append((timestamp, recorded, entry))
+    filtered.sort(key=lambda item: (item[0], item[1]))
     total_count = len(filtered)
-    return filtered[-limit:], total_count
+    return [item[2] for item in filtered[-limit:]], total_count
 
 
 def read_location_history(path: Path, retention_days: int = 7, limit: int = 100,

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from ping_relay.geofences import (
     geofence_events,
     geofence_state_summary,
     geofence_visits,
+    geofence_dashboard_summary,
+    recent_geofence_events,
     load_geofences,
     remove_geofence_state,
     reset_geofence_monitoring_state,
@@ -545,6 +548,56 @@ class GeofenceTests(unittest.TestCase):
                 [(item["geofence_id"], item["event"]) for item in all_events],
                 [("home", "entry"), ("yard", "dwell"), ("home", "exit"), ("home", "entry")],
             )
+
+
+    def test_dashboard_geofence_summary_reads_state_once_and_matches_existing_helpers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [
+                validate_geofence(circle()),
+                validate_geofence(circle(id="work", name="Work")),
+            ]
+            base = datetime(2027, 1, 1, 10, 0, tzinfo=timezone.utc)
+            evaluate_geofences(
+                path, zones, report("2027-01-01T10:00:00Z", 10.0, 106.0),
+                "default", "Tracker", now=base,
+            )
+            evaluate_geofences(
+                path, zones, report("2027-01-01T10:30:00Z", 11.0, 107.0),
+                "default", "Tracker", now=base + timedelta(minutes=30),
+            )
+
+            from ping_relay.geofences import _read_document
+            with patch("ping_relay.geofences._read_document", wraps=_read_document) as read_document:
+                states, summaries = geofence_dashboard_summary(path, zones, "default")
+            read_document.assert_called_once()
+
+            self.assertEqual(states, geofence_state_summary(path, zones, "default"))
+            for zone in zones:
+                zone_id = zone["id"]
+                expected_visits = geofence_visits(path, "default", zone_id)
+                expected_events = recent_geofence_events(path, "default", zone_id, limit=20)
+                self.assertEqual(summaries[zone_id]["visit_count"], len(expected_visits))
+                self.assertEqual(
+                    summaries[zone_id]["total_visit_minutes"],
+                    sum(int(visit.get("duration_minutes") or 0) for visit in expected_visits),
+                )
+                self.assertEqual(summaries[zone_id]["visits"], expected_visits[:20])
+                self.assertEqual(summaries[zone_id]["recent_events"], expected_events)
+
+    def test_duplicate_geofence_report_does_not_rewrite_state_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle())]
+            current = datetime(2027, 1, 1, 10, 0, tzinfo=timezone.utc)
+            latest_report = report("2027-01-01T10:00:00Z", 10.0, 106.0)
+            evaluate_geofences(path, zones, latest_report, "default", "Tracker", now=current)
+            with patch("ping_relay.geofences._atomic_write") as write_state:
+                result = evaluate_geofences(
+                    path, zones, latest_report, "default", "Tracker", now=current
+                )
+            self.assertEqual(result, [])
+            write_state.assert_not_called()
 
 
 if __name__ == "__main__":
