@@ -99,7 +99,7 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         "notify_on_exit": payload.get("notify_on_exit", True),
         "email_enabled": payload.get("email_enabled", False),
         "created_at": payload.get("created_at") or datetime.now(timezone.utc).isoformat(),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": payload.get("updated_at") or datetime.now(timezone.utc).isoformat(),
     }
     for key in ("enabled", "notify_on_entry", "notify_on_exit", "email_enabled"):
         if not isinstance(normalized[key], bool):
