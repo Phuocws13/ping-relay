@@ -1,6 +1,13 @@
 # Changelog
 
 All notable project changes are recorded here.
+
+## [1.11.0] - 2027-01-02
+
+- Added map-based polygon creation and editing with point undo/clear, draft preview, and a 500-corner limit.
+- Added stricter polygon geometry validation to reject repeated vertices, zero-area outlines, and self-crossing/touching edges.
+- Added date-range and per-zone visit report filters plus coordinate-free CSV export.
+- Kept visit duration anchored to observed reports; report gaps do not imply continuous presence.
 ## [1.10.0] - 2027-01-02
 
 - Added private local geofences for circles and polygon areas, scoped to the selected tracker, with up to 100 saved zones.
