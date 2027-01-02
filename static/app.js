@@ -2030,7 +2030,7 @@
     event.preventDefault();
     const button = event.submitter || $("unlockForm").querySelector('button[type="submit"]');
     button.disabled = true;
-    $("unlockError").textContent = "Signing in…";
+    $("unlockError").textContent = "Logging in…";
     try {
       await unlockWithCredentials($("passwordInput").value);
     } catch (error) {

@@ -1845,7 +1845,7 @@ def run_dashboard(
     logger.info("Ping-relay automatic backup worker started")
     logger.info("Ping-relay private dashboard listening on %s:%d", bind, port)
     print(f"Ping-relay private dashboard listening on http://{bind}:{port}/")
-    print("Dashboard login uses username/password sessions; bearer authentication remains available for API integrations.")
+    print("Dashboard login uses password-only sessions; bearer authentication remains available for API integrations.")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
