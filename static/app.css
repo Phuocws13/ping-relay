@@ -1524,3 +1524,57 @@ button, input, textarea, select {
 /* TagLogger-style point metadata in the history list. */
 .history-point-meta { margin-top:2px; color:#64748b; font-size:10px; line-height:1.35; }
 :root[data-theme="dark"] .history-point-meta { color:#aab8ca; }
+
+
+/* PingRelay 1.9.0 — private geofence and visit management. */
+.geofence-section { display:grid; gap:10px; }
+.geofence-list { display:grid; gap:9px; }
+.geofence-card {
+  display:grid; gap:6px; padding:11px;
+  border:1px solid #dce4ee; border-radius:12px;
+  background:rgba(148,163,184,.06);
+}
+.geofence-card-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.geofence-card-heading strong { min-width:0; color:#26364a; font-size:13px; overflow-wrap:anywhere; }
+.geofence-card p { margin:0; color:#64748b; font-size:11px; line-height:1.4; }
+.geofence-card>small { color:#64748b; font-size:10.5px; line-height:1.45; }
+.geofence-state {
+  flex:0 0 auto; padding:4px 7px; border-radius:999px;
+  font-size:9px; font-weight:750; letter-spacing:.02em;
+}
+.geofence-state.inside { color:#166534; background:#dcfce7; }
+.geofence-state.outside { color:#475569; background:#e2e8f0; }
+.geofence-state.unknown { color:#92400e; background:#fef3c7; }
+.geofence-card-actions { display:flex; gap:7px; margin-top:2px; }
+.geofence-card-actions button {
+  min-height:30px; padding:5px 10px; border:1px solid #d6dfeb;
+  border-radius:8px; background:#fff; color:#334155;
+  font:inherit; font-size:11px; font-weight:650; cursor:pointer;
+}
+.geofence-card-actions button:hover { background:#f1f5f9; }
+.geofence-card-actions button.danger { color:#b42318; }
+.geofence-dialog { max-height:min(88dvh,760px); }
+.geofence-coordinate-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px;
+}
+.geofence-coordinate-grid label { min-width:0; }
+.geofence-coordinate-grid input { min-width:0; width:100%; }
+:root[data-theme="dark"] .geofence-card {
+  border-color:#394a60; background:rgba(20,33,51,.72);
+}
+:root[data-theme="dark"] .geofence-card-heading strong { color:#e5edf7; }
+:root[data-theme="dark"] .geofence-card p,
+:root[data-theme="dark"] .geofence-card>small { color:#aab8ca; }
+:root[data-theme="dark"] .geofence-state.inside { color:#bbf7d0; background:#14532d; }
+:root[data-theme="dark"] .geofence-state.outside { color:#cbd5e1; background:#334155; }
+:root[data-theme="dark"] .geofence-state.unknown { color:#fde68a; background:#78350f; }
+:root[data-theme="dark"] .geofence-card-actions button {
+  border-color:#475569; background:#1e293b; color:#dce6f3;
+}
+:root[data-theme="dark"] .geofence-card-actions button:hover { background:#334155; }
+@media (max-width:700px) {
+  .geofence-coordinate-grid { gap:6px; }
+  .geofence-card { padding:10px; }
+  .map-categories { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+  .map-categories::-webkit-scrollbar { display:none; }
+}
