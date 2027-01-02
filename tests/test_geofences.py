@@ -17,6 +17,7 @@ from ping_relay.geofences import (
     load_geofences,
     remove_geofence_state,
     reset_geofence_monitoring_state,
+    reset_geofence_dwell_tracking_state,
     save_geofences,
     validate_geofence,
 )
@@ -34,6 +35,27 @@ def circle(**overrides):
         "notify_on_entry": True,
         "notify_on_exit": True,
         "email_enabled": False,
+    }
+    zone.update(overrides)
+    return zone
+
+
+def corridor(**overrides):
+    zone = {
+        "id": "route",
+        "name": "Route",
+        "type": "corridor",
+        "tracker_id": "default",
+        "path": [
+            {"latitude": 10.0, "longitude": 106.0},
+            {"latitude": 10.0, "longitude": 106.02},
+        ],
+        "width_meters": 1000,
+        "enabled": True,
+        "notify_on_entry": True,
+        "notify_on_exit": True,
+        "email_enabled": False,
+        "dwell_enabled": False,
     }
     zone.update(overrides)
     return zone
@@ -66,6 +88,9 @@ class GeofenceTests(unittest.TestCase):
             circle(radius_meters=float("inf")),
             circle(enabled="true"),
             circle(type="corridor"),
+            circle(dwell_enabled="yes"),
+            circle(dwell_enabled=True, dwell_minutes=4),
+            circle(dwell_enabled=True, dwell_minutes=True),
             circle(type=["circle"]),
             circle(tracker_id="../other"),
         ):
@@ -122,6 +147,109 @@ class GeofenceTests(unittest.TestCase):
         for payload in (crossing, repeated, zero_area):
             with self.subTest(vertices=payload["vertices"]), self.assertRaises(GeofenceError):
                 validate_geofence(payload)
+
+    def test_corridor_validation_and_distance_to_route(self):
+        zone = validate_geofence(corridor())
+        self.assertTrue(geofence_contains(zone, 10.002, 106.01))
+        self.assertFalse(geofence_contains(zone, 10.02, 106.01))
+        for payload in (
+            corridor(width_meters=100),
+            corridor(width_meters=25000),
+            corridor(path=[{"lat": 10, "lng": 106}]),
+            corridor(path=[
+                {"lat": 10, "lng": 106},
+                {"lat": 10, "lng": 106},
+            ]),
+        ):
+            with self.subTest(payload=payload), self.assertRaises(GeofenceError):
+                validate_geofence(payload)
+
+    def test_dwell_reminder_requires_fresh_outside_reports_and_rearms_after_entry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(
+                radius_meters=100, dwell_enabled=True, dwell_minutes=15
+            ))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:00:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:10:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:16:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in dwell], ["dwell"])
+            self.assertEqual(dwell[0]["duration_minutes"], 16)
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:20:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            entry = evaluate_geofences(
+                path, zones, report("2027-01-01T00:30:00Z", 10.0, 106.0),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in entry], ["entry"])
+            exit_events = evaluate_geofences(
+                path, zones, report("2027-01-01T00:40:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in exit_events], ["exit"])
+            second_dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:56:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in second_dwell], ["dwell"])
+
+    def test_dwell_settings_reset_only_the_dwell_observation_window(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(dwell_enabled=True, dwell_minutes=15))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", *outside),
+                               "default", "Tracker", now=now)
+            reset_geofence_dwell_tracking_state(path, "home")
+            state = json.loads(path.read_text(encoding="utf-8"))["states"]["default::home"]
+            self.assertIsNone(state["outside_since"])
+            self.assertIsNone(state["dwell_notified_at"])
+            self.assertFalse(state["inside"])
+            # The next fresh report starts a new dwell observation period.
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:30:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:46:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in dwell], ["dwell"])
+
+    def test_dwell_is_rebaselined_after_long_report_gap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(
+                dwell_enabled=True, dwell_minutes=15
+            ))]
+            now = datetime(2027, 1, 1, 4, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", *outside),
+                               "default", "Tracker", now=now)
+            events = evaluate_geofences(
+                path, zones, report("2027-01-01T03:00:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual(events, [])
+            next_report = evaluate_geofences(
+                path, zones, report("2027-01-01T03:10:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual(next_report, [])
 
     def test_circle_hysteresis_reduces_boundary_flapping(self):
         zone = validate_geofence(circle(radius_meters=100))
@@ -270,6 +398,35 @@ class GeofenceTests(unittest.TestCase):
             deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
             send.assert_not_called()
             zone["email_enabled"] = True
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_called_once()
+
+    def test_dwell_email_is_specific_and_remains_opt_in(self):
+        from unittest.mock import patch
+        import logging
+
+        zone = validate_geofence(circle(email_enabled=True, dwell_enabled=True, dwell_minutes=20))
+        config = {
+            "email": {
+                "sender": "sender@example.com",
+                "recipients": ["recipient@example.com"],
+            }
+        }
+        event = {
+            "event": "dwell",
+            "tracker_name": "Tracker",
+            "geofence_name": "Home",
+            "timestamp": "2027-01-01T00:20:00+00:00",
+            "duration_minutes": 20,
+        }
+        message = build_geofence_email(event, config)
+        self.assertIn("is still outside the geofence 'Home'", message.get_content())
+        self.assertIn("Outside state observed across fresh reports for 20 minute(s).", message.get_content())
+        with patch("ping_relay.geofences.send_message") as send:
+            zone["dwell_enabled"] = False
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_not_called()
+            zone["dwell_enabled"] = True
             deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
             send.assert_called_once()
 

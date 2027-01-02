@@ -51,6 +51,7 @@ from .geofences import (
     recent_geofence_events,
     remove_geofence_state,
     reset_geofence_monitoring_state,
+    reset_geofence_dwell_tracking_state,
     save_geofences,
     validate_geofence,
 )
@@ -235,14 +236,21 @@ def _collect_history_once(config: dict[str, Any], root: Path, path: Path,
                         f"{event['tracker_name']} entered {event['geofence_name']}"
                         if event["event"] == "entry"
                         else f"{event['tracker_name']} exited {event['geofence_name']}"
+                        if event["event"] == "exit"
+                        else f"{event['tracker_name']} remains outside {event['geofence_name']}"
                     ),
                     "detail": (
                         "Geofence entry detected from a new location report."
                         if event["event"] == "entry"
                         else (
                             f"Geofence exit detected. Visit duration: {event['duration_minutes']} minute(s)."
-                            if event.get("duration_minutes") is not None
+                            if event["event"] == "exit" and event.get("duration_minutes") is not None
                             else "Geofence exit detected from a new location report."
+                            if event["event"] == "exit"
+                            else (
+                                f"Outside state observed across fresh reports for {event['duration_minutes']} minute(s). "
+                                "This is not proof of continuous presence or absence."
+                            )
                         )
                     ),
                 })
@@ -1514,10 +1522,16 @@ def run_dashboard(
                             zone["updated_at"] = datetime.now(timezone.utc).isoformat()
                             geometry_changed = any(
                                 existing.get(field) != zone.get(field)
-                                for field in ("type", "center", "radius_meters", "vertices", "enabled")
+                                for field in ("type", "center", "radius_meters", "vertices", "path", "width_meters", "enabled")
+                            )
+                            dwell_settings_changed = (
+                                existing.get("dwell_enabled", False) != zone.get("dwell_enabled", False)
+                                or existing.get("dwell_minutes") != zone.get("dwell_minutes")
                             )
                             if geometry_changed:
                                 reset_geofence_monitoring_state(geofence_state_path(root), zone["id"])
+                            elif dwell_settings_changed:
+                                reset_geofence_dwell_tracking_state(geofence_state_path(root), zone["id"])
                             zones = [zone if item["id"] == zone["id"] else item for item in zones]
                         else:
                             zones.append(zone)

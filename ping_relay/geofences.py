@@ -86,8 +86,8 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         raise GeofenceError("tracker_id must be a valid tracker ID")
 
     shape = payload.get("type", "circle")
-    if not isinstance(shape, str) or shape not in {"circle", "polygon"}:
-        raise GeofenceError("Geofence type must be circle or polygon")
+    if not isinstance(shape, str) or shape not in {"circle", "polygon", "corridor"}:
+        raise GeofenceError("Geofence type must be circle, polygon, or corridor")
 
     normalized: dict[str, Any] = {
         "id": raw_id,
@@ -98,16 +98,48 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         "notify_on_entry": payload.get("notify_on_entry", True),
         "notify_on_exit": payload.get("notify_on_exit", True),
         "email_enabled": payload.get("email_enabled", False),
+        "dwell_enabled": payload.get("dwell_enabled", False),
+        "dwell_minutes": payload.get("dwell_minutes"),
         "created_at": payload.get("created_at") or datetime.now(timezone.utc).isoformat(),
         "updated_at": payload.get("updated_at") or datetime.now(timezone.utc).isoformat(),
     }
-    for key in ("enabled", "notify_on_entry", "notify_on_exit", "email_enabled"):
+    for key in ("enabled", "notify_on_entry", "notify_on_exit", "email_enabled", "dwell_enabled"):
         if not isinstance(normalized[key], bool):
             raise GeofenceError(f"{key} must be true or false")
+
+    if normalized["dwell_enabled"]:
+        dwell_minutes = payload.get("dwell_minutes")
+        if isinstance(dwell_minutes, bool) or not isinstance(dwell_minutes, int) or not 5 <= dwell_minutes <= 10080:
+            raise GeofenceError("dwell_minutes must be a whole number between 5 and 10080")
+        normalized["dwell_minutes"] = dwell_minutes
+    else:
+        normalized["dwell_minutes"] = None
 
     if shape == "circle":
         normalized["center"] = _point(payload.get("center"), "center")
         normalized["radius_meters"] = _coordinate(payload.get("radius_meters"), "radius_meters", 10, 100000)
+    elif shape == "corridor":
+        raw_path = payload.get("path")
+        if not isinstance(raw_path, list) or not 2 <= len(raw_path) <= 1000:
+            raise GeofenceError("A corridor needs between 2 and 1000 path points")
+        path = [_point(value, f"path[{index}]") for index, value in enumerate(raw_path)]
+        if any(
+            path[index]["latitude"] == path[index + 1]["latitude"]
+            and path[index]["longitude"] == path[index + 1]["longitude"]
+            for index in range(len(path) - 1)
+        ):
+            raise GeofenceError("Consecutive corridor points must be different")
+        length_meters = sum(
+            haversine_meters(
+                path[index]["latitude"], path[index]["longitude"],
+                path[index + 1]["latitude"], path[index + 1]["longitude"],
+            )
+            for index in range(len(path) - 1)
+        )
+        if length_meters > 10_000_000:
+            raise GeofenceError("Corridor paths cannot exceed 10000 kilometres")
+        normalized["path"] = path
+        normalized["width_meters"] = _coordinate(payload.get("width_meters"), "width_meters", 500, 20000)
     else:
         vertices = payload.get("vertices")
         if not isinstance(vertices, list) or not 3 <= len(vertices) <= 500:
@@ -277,10 +309,37 @@ def _inside_polygon(latitude: float, longitude: float, vertices: list[dict[str, 
     return inside
 
 
+def _distance_to_segment_meters(
+    latitude: float, longitude: float,
+    start: dict[str, float], end: dict[str, float],
+) -> float:
+    """Project a route segment into a local tangent plane around the location fix."""
+    earth = _EARTH_RADIUS_METERS
+    mean_latitude = math.radians((latitude + start["latitude"] + end["latitude"]) / 3)
+    scale_x = earth * math.cos(mean_latitude)
+    ax = math.radians(start["longitude"] - longitude) * scale_x
+    ay = math.radians(start["latitude"] - latitude) * earth
+    bx = math.radians(end["longitude"] - longitude) * scale_x
+    by = math.radians(end["latitude"] - latitude) * earth
+    dx, dy = bx - ax, by - ay
+    length_squared = dx * dx + dy * dy
+    if length_squared <= 1e-12:
+        return math.hypot(ax, ay)
+    projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / length_squared))
+    return math.hypot(ax + projection * dx, ay + projection * dy)
+
+
 def geofence_contains(zone: dict[str, Any], latitude: float, longitude: float,
                       was_inside: bool | None = None) -> bool:
     if zone["type"] == "polygon":
         return _inside_polygon(latitude, longitude, zone["vertices"])
+    if zone["type"] == "corridor":
+        path = zone["path"]
+        distance = min(
+            _distance_to_segment_meters(latitude, longitude, path[index], path[index + 1])
+            for index in range(len(path) - 1)
+        )
+        return distance <= float(zone["width_meters"]) / 2
     center = zone["center"]
     distance = haversine_meters(
         latitude, longitude, center["latitude"], center["longitude"]
@@ -381,6 +440,8 @@ def evaluate_geofences(
                 "inside": is_inside,
                 "last_reported_at": timestamp.isoformat(),
                 "visit_started_at": timestamp.isoformat() if is_inside else None,
+                "outside_since": None if is_inside else timestamp.isoformat(),
+                "dwell_notified_at": None,
             }
             continue
 
@@ -412,6 +473,8 @@ def evaluate_geofences(
                 }
                 visits.append(visit)
                 states[key]["visit_started_at"] = timestamp.isoformat()
+                states[key]["outside_since"] = None
+                states[key]["dwell_notified_at"] = None
             else:
                 visit_start = _aware_time(prior.get("visit_started_at")) if isinstance(prior, dict) else None
                 if visit_start is not None:
@@ -427,17 +490,44 @@ def evaluate_geofences(
                             event["estimated_start"] = bool(visit.get("estimated_start"))
                             break
                 states[key]["visit_started_at"] = None
+                states[key]["outside_since"] = timestamp.isoformat()
+                states[key]["dwell_notified_at"] = None
             events.append(event)
             created.append(event)
 
         states[key]["inside"] = is_inside
         states[key]["last_reported_at"] = timestamp.isoformat()
         if is_inside:
+            states[key]["outside_since"] = None
+            states[key]["dwell_notified_at"] = None
             for visit in reversed(visits):
                 if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
                         and visit.get("exit_at") is None and visit.get("status") == "inside"):
                     visit["last_observed_at"] = timestamp.isoformat()
                     break
+        else:
+            outside_since = _aware_time(states[key].get("outside_since"))
+            if outside_since is None:
+                outside_since = timestamp
+                states[key]["outside_since"] = timestamp.isoformat()
+            dwell_notified = states[key].get("dwell_notified_at")
+            if zone.get("dwell_enabled") and not dwell_notified:
+                dwell_minutes = int(zone.get("dwell_minutes") or 0)
+                observed_outside_minutes = _duration_minutes(outside_since, timestamp)
+                if dwell_minutes >= 5 and observed_outside_minutes >= dwell_minutes:
+                    dwell_event = {
+                        "id": uuid.uuid4().hex,
+                        "event": "dwell",
+                        "tracker_id": tracker_id,
+                        "tracker_name": tracker_name,
+                        "geofence_id": zone["id"],
+                        "geofence_name": zone["name"],
+                        "timestamp": timestamp.isoformat(),
+                        "duration_minutes": observed_outside_minutes,
+                    }
+                    events.append(dwell_event)
+                    created.append(dwell_event)
+                    states[key]["dwell_notified_at"] = timestamp.isoformat()
 
     cutoff = current - timedelta(days=_EVENT_RETENTION_DAYS)
     document["events"] = [
@@ -470,6 +560,8 @@ def geofence_state_summary(state_path: Path, zones: list[dict[str, Any]],
                 "inside": bool(state.get("inside")),
                 "last_reported_at": state.get("last_reported_at"),
                 "visit_started_at": state.get("visit_started_at"),
+                "outside_since": state.get("outside_since"),
+                "dwell_notified_at": state.get("dwell_notified_at"),
             }
     return result
 
@@ -555,6 +647,19 @@ def reset_geofence_monitoring_state(state_path: Path, geofence_id: str) -> None:
     _atomic_write(state_path, document)
 
 
+def reset_geofence_dwell_tracking_state(state_path: Path, geofence_id: str) -> None:
+    """Restart only the dwell observation window when its settings change."""
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    if not isinstance(states, dict):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+    for key, state in states.items():
+        if key.endswith("::" + geofence_id) and isinstance(state, dict):
+            state["outside_since"] = None
+            state["dwell_notified_at"] = None
+    _atomic_write(state_path, document)
+
+
 def remove_geofence_state(state_path: Path, geofence_id: str) -> None:
     document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
     states = document.get("states", {})
@@ -574,7 +679,8 @@ def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> Email
     email_config = config["email"]
     zone_name = str(event.get("geofence_name", "Geofence"))
     tracker_name = str(event.get("tracker_name", "Tracker"))
-    action = "entered" if event.get("event") == "entry" else "exited"
+    event_type = event.get("event")
+    action = "entered" if event_type == "entry" else "exited" if event_type == "exit" else "is still outside"
     subject = f"PingRelay Geofence: {tracker_name} {action} {zone_name}"
     if "\r" in subject or "\n" in subject:
         raise GeofenceError("Geofence email subject contains an invalid line break")
@@ -584,7 +690,12 @@ def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> Email
     message["Subject"] = subject[:180]
     message["Date"] = datetime.now().astimezone().strftime("%a, %d %b %Y %H:%M:%S %z")
     duration = event.get("duration_minutes")
-    details = f"Visit duration: {duration} minute(s)." if duration is not None else "Visit duration will be available after an exit report."
+    details = (
+        f"Outside state observed across fresh reports for {duration} minute(s)."
+        if event_type == "dwell" and duration is not None
+        else f"Visit duration: {duration} minute(s)." if duration is not None
+        else "Visit duration will be available after an exit report."
+    )
     message.set_content(
         f"{tracker_name} {action} the geofence '{zone_name}'.\n"
         f"Reported at: {event.get('timestamp', 'Unknown time')}\n"
@@ -601,5 +712,7 @@ def deliver_geofence_alert(event: dict[str, Any], zone: dict[str, Any],
     if event.get("event") == "entry" and not zone.get("notify_on_entry", True):
         return
     if event.get("event") == "exit" and not zone.get("notify_on_exit", True):
+        return
+    if event.get("event") == "dwell" and not zone.get("dwell_enabled", False):
         return
     send_message(build_geofence_email(event, config), config, logger)
