@@ -156,7 +156,7 @@ def analyze_location_history(
         if len(route_points) < 2:
             continue
         route_gaps = [
-            (b["timestamp"] - a["end_timestamp"]).total_seconds()
+            max(0.0, (b["timestamp"] - a["end_timestamp"]).total_seconds())
             for a, b in zip(route_points, route_points[1:])
         ]
         if any(gap < 0 or gap > max_gap_seconds for gap in route_gaps):
