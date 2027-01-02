@@ -88,6 +88,9 @@ class GeofenceTests(unittest.TestCase):
             circle(radius_meters=float("inf")),
             circle(enabled="true"),
             circle(type="corridor"),
+            circle(dwell_enabled="yes"),
+            circle(dwell_enabled=True, dwell_minutes=4),
+            circle(dwell_enabled=True, dwell_minutes=True),
             circle(type=["circle"]),
             circle(tracker_id="../other"),
         ):
