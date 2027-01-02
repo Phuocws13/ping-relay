@@ -64,13 +64,15 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "version", help="Show the installed Ping-relay version",
     )
-    commands.add_parser(
+    status = commands.add_parser(
         "status", help="Show configuration and local service readiness",
     )
-    commands.add_parser(
+    _add_config_option(status)
+    check = commands.add_parser(
         "check", aliases=["diagnose", "diagnostics"],
         help="Validate configuration and show readiness",
     )
+    _add_config_option(check)
     serve = commands.add_parser(
         "serve", help="Run the private map dashboard and authenticated API",
     )
