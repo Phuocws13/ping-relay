@@ -16,7 +16,7 @@
     <aside class="sidebar" id="detailsPanel">
       <button class="sheet-grabber" id="sheetGrabber" type="button" aria-label="Close tracker details"><span></span></button>
       <header class="side-header">
-        <a class="brand" href="/" aria-label="PingRelay home">
+        <a class="brand" href="/" aria-label="Ping-relay home">
           <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
           <span><strong>Ping-relay</strong></span>
         </a>
@@ -291,7 +291,7 @@
         <div class="diagnostics-grid" id="diagnosticsGrid">
           <div class="diagnostics-loading">Diagnostics have not been loaded.</div>
         </div>
-        <p class="diagnostics-note">These checks describe PingRelay's local process and configuration. SMTP connectivity is not probed until an email is sent, and Tailscale daemon connectivity is not queried. This panel does not display location coordinates or credentials. Backups are stored locally with owner-only permissions, but are not encrypted or copied off this Pi.</p>
+        <p class="diagnostics-note">These checks describe Ping-relay's local process and configuration. SMTP connectivity is not probed until an email is sent, and Tailscale daemon connectivity is not queried. This panel does not display location coordinates or credentials. Backups are stored locally with owner-only permissions, but are not encrypted or copied off this Pi.</p>
       </div>
       <div class="dialog-actions diagnostics-actions"><button type="button" class="secondary-button" id="diagnosticsDone">Done</button></div>
     </section>
@@ -319,7 +319,7 @@
           <label class="history-toggle" for="historyEnabledInput"><input id="historyEnabledInput" type="checkbox"> Enable private location history</label>
           <label for="historyRetentionInput">Automatically delete history after</label>
           <select id="historyRetentionInput"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days (recommended)</option><option value="14">14 days</option></select>
-          <p class="settings-hint">Off by default. When enabled, PingRelay checks the location source in the background while the service is running, even with the dashboard closed. It uses the Automatic refresh interval and saves each new report once. Simulated TEST reports are never saved. Only collect reports from a tracker whose location has been knowingly shared with you.</p>
+          <p class="settings-hint">Off by default. When enabled, Ping-relay checks the location source in the background while the service is running, even with the dashboard closed. It uses the Automatic refresh interval and saves each new report once. Simulated TEST reports are never saved. Only collect reports from a tracker whose location has been knowingly shared with you.</p>
         </section>
         <section class="settings-group"><h3>Appearance</h3>
           <label for="themeInput">Theme</label>
@@ -404,7 +404,7 @@
             <input id="geofenceDwellMinutesInput" type="number" min="5" max="10080" step="1" value="30">
             <p class="settings-hint">A reminder is generated only when another fresh report still shows the tracker outside. Silence or a long report gap does not trigger it.</p>
           </div>
-          <p class="settings-hint">Email alerts are off by default. When enabled, notices go only to recipients already configured in PingRelay. Messages contain the zone name and report time, not coordinates.</p>
+          <p class="settings-hint">Email alerts are off by default. When enabled, notices go only to recipients already configured in Ping-relay. Messages contain the zone name and report time, not coordinates.</p>
         </section>
         <div class="settings-error" id="geofenceError" role="alert"></div>
       </div>

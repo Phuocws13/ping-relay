@@ -88,14 +88,14 @@ Generate a dashboard token with:
 
 Set the generated value as `PINGRELAY_API_TOKEN` in `.env`. Existing installations may keep `FTRACK_WEBHOOK_TOKEN`; Ping-relay accepts it as a legacy fallback. For Gmail, use an App Password where supported, not the normal account password.
 
-Set up the dashboard account. This prompts for a username and password without echoing the password, then writes only a salted PBKDF2-SHA256 hash into `.env`:
+Set up the dashboard password. This prompts for the password twice without echoing it, then writes only a salted PBKDF2-SHA256 hash into `.env`:
 
 ```bash
 ./ping-relay setup-login
 chmod 600 .env
 ```
 
-Keep the token private for bearer-authenticated API clients. The browser dashboard signs in with the username/password above and does not store the API token in browser storage.
+Keep the token private for bearer-authenticated API clients. The browser dashboard signs in with the password above and does not store the API token in browser storage.
 
 Validate the setup and run tests:
 
@@ -110,7 +110,7 @@ Run the dashboard manually for initial testing:
 ./ping-relay serve
 ```
 
-Open `http://PI-TAILSCALE-IP:8787/` from a device on the same tailnet and sign in with your dashboard username and password.
+Open `http://PI-TAILSCALE-IP:8787/` from a device on the same tailnet and sign in with your dashboard password.
 
 ### systemd service
 

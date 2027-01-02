@@ -1063,9 +1063,6 @@ def run_dashboard(
             self.wfile.write(body)
 
         def _download(self, body: bytes, content_type: str, filename: str) -> None:
-            if path.name == "index.html":
-                hostname = html.escape(socket.gethostname())
-                body = body.replace(b"__PINGRELAY_HOSTNAME__", hostname.encode("utf-8"))
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -1233,6 +1230,9 @@ def run_dashboard(
             except OSError:
                 self._reply(404, {"ok": False, "error": "asset_not_found"})
                 return
+            if path.name == "index.html":
+                hostname = html.escape(socket.gethostname())
+                body = body.replace(b"__PINGRELAY_HOSTNAME__", hostname.encode("utf-8"))
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))

@@ -584,7 +584,10 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('window.setTimeout(() => $("passwordInput").focus(), 0)', self.javascript)
         self.assertIn('password = payload.get("password", "")', self.server)
         self.assertNotIn("username_ok", self.server)
-        self.assertIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server)
+        serve_start = self.server.index("def _serve_file(self, path: Path, content_type: str) -> None:")
+        get_start = self.server.index("def do_GET(self) -> None:", serve_start)
+        self.assertIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[serve_start:get_start])
+        self.assertNotIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[:serve_start])
 
     def test_sidebar_navigation_and_search_layout(self):
         self.assertIn('class="map-categories sidebar-navigation"', self.html)
