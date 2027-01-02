@@ -2,6 +2,8 @@
 
 ## [1.27.0] - 2027-01-02
 
+- Refreshed the README for v1.27.0, corrected the active package version, consolidated release history in this changelog, and added an operations guide for CLI, service, backup, and troubleshooting workflows.
+
 - Reworked geofence dashboard summaries to read the state document once and group visits/events by zone in a single pass.
 - Indexed the newest open visit per tracker/geofence during evaluation, replacing repeated reverse scans through retained visits.
 - Skipped geofence state-file writes when reports are duplicate and no retention cleanup is needed.
