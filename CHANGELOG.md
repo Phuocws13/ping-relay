@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [1.12.0] - 2027-01-02
+
+- Added route-corridor geofences with map-drawn centreline paths and configurable full corridor width.
+- Added optional dwell reminders (off by default) after the configured time span is confirmed by fresh outside reports; stale reports and gaps over two hours reset the observation window.
+- Added Google Maps place/address search and coordinate pinpoints, plus click-to-drop temporary map pins with direct Google Maps links.
+- Kept temporary map pinpoints separate from tracker reports, saved Location History, geofence data, and email notifications.
+- Added regression tests for corridor geometry, dwell timing/re-arming, long-gap resets, dwell email opt-in, and map pinpoint UI wiring.
+
 ## [1.11.0] - 2027-01-02
 
 - Added map-based polygon creation and editing with point undo/clear, draft preview, and a 500-corner limit.
