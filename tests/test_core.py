@@ -73,6 +73,24 @@ class CoreTests(unittest.TestCase):
             self.assertAlmostEqual(report.latitude, 10.1)
             self.assertEqual(refreshed.last_reported_at, report.last_reported_at)
 
+    def test_location_report_rejects_invalid_quality_metadata(self):
+        base = {"latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": "2027-01-01T10:00:00+07:00"}
+        invalid = [
+            {"accuracy_meters": True},
+            {"accuracy_meters": -1},
+            {"accuracy_meters": float("nan")},
+            {"sample_count": True},
+            {"sample_count": 0},
+            {"is_inaccurate": "false"},
+            {"is_old": 1},
+            {"battery_status": 5},
+        ]
+        for extra in invalid:
+            with self.subTest(extra=extra):
+                with self.assertRaises(LocationError):
+                    LocationReport.from_mapping({**base, **extra}, "Tracker")
+
     def test_stale_policy_blocks_old_report(self):
         report = LocationReport("Tracker", 10.0, 106.0,
             datetime.now(timezone.utc) - timedelta(days=2), "test")
@@ -106,13 +124,24 @@ class CoreTests(unittest.TestCase):
                     LocationReport.from_mapping({"latitude": latitude, "longitude": 10,
                         "last_reported_at": "2027-01-01T10:00:00+07:00"}, "Tracker")
 
-    def test_atomic_location_writer_round_trips_test_flag(self):
+    def test_atomic_location_writer_round_trips_test_flag_and_quality_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "data" / "test.json"
-            report = write_location_file(path, {"latitude": 0.0, "longitude": 0.0,
-                "last_reported_at": "2027-01-01T10:00:00+07:00", "source": "SIMULATED", "is_test": True})
+            report = write_location_file(path, {
+                "latitude": 0.0, "longitude": 0.0,
+                "last_reported_at": "2027-01-01T10:00:00+07:00",
+                "source": "SIMULATED", "is_test": True,
+                "accuracy_meters": 18.5, "sample_count": 3, "battery_status": 3,
+            })
             self.assertTrue(report.is_test)
-            self.assertTrue(JsonFileProvider(path, "Tracker").get_location().is_test)
+            self.assertAlmostEqual(report.accuracy_meters, 18.5)
+            self.assertEqual(report.sample_count, 3)
+            self.assertEqual(report.battery_status, 3)
+            loaded = JsonFileProvider(path, "Tracker").get_location()
+            self.assertTrue(loaded.is_test)
+            self.assertAlmostEqual(loaded.accuracy_meters, 18.5)
+            self.assertEqual(loaded.sample_count, 3)
+            self.assertEqual(loaded.battery_status, 3)
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_location_history_deduplicates_and_expires(self):
