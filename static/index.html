@@ -63,6 +63,12 @@
 
         <section class="activity-section geofence-section" id="geofenceSection">
           <div class="section-heading"><span>Geofences</span><button class="text-button" id="addGeofenceButton" type="button">Add zone</button></div>
+          <div class="history-export-actions geofence-exchange-actions">
+            <button type="button" id="exportGeofencesCsv" class="history-export-button" disabled>Download zones CSV</button>
+            <button type="button" id="importGeofencesButton" class="history-export-button">Import zones CSV</button>
+            <input id="importGeofencesFile" type="file" accept=".csv,text/csv" hidden>
+          </div>
+          <p class="settings-hint">CSV exchange contains zone boundaries and alert preferences, not visits or tracker reports. Imports add zones; they do not replace existing zones.</p>
           <p class="muted-copy" id="geofenceStatus">No geofences configured. Add a circle or area to track visits.</p>
           <p class="settings-hint">Only monitor a tracker you own or whose location has been knowingly shared with you.</p>
           <div class="geofence-list" id="geofenceList"></div>
