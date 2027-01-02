@@ -642,7 +642,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('if request_path == "/api/geofences/save":', post_handler)
         self.assertIn('if request_path == "/api/geofences/delete":', post_handler)
         self.assertIn("if not self._require_auth():", post_handler)
-        self.assertIn('payload = self._read_json(maximum=700_000 if request_path == "/api/geofences/import" else 8192)', post_handler)
+        self.assertIn('payload = self._read_json(maximum=1_100_000 if request_path == "/api/geofences/import" else 8192)', post_handler)
         self.assertIn("if not isinstance(payload, dict):", post_handler)
         self.assertIn('if request_path == "/api/location-history/clear":', post_handler)
         self.assertIn('if request_path == "/api/refresh":', post_handler)
