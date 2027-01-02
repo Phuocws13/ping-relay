@@ -8,7 +8,8 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 
 ## Features
 
-- Full-viewport, Google Maps-inspired map workspace with one menu button, a floating coordinate search, compact Tracker/History/Activity shortcuts, and an on-demand details drawer on desktop and mobile.
+- Full-viewport, Google Maps-inspired map workspace with one menu button, a floating coordinate search, compact Tracker/History/Geofences/Activity shortcuts, and an on-demand details drawer on desktop and mobile.
+- Private local geofences with circle and polygon boundaries, entry/exit events, visit durations, map overlays, and optional email alerts that are off by default.
 - Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, local Find My library readiness, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
@@ -25,6 +26,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, observed-report route playback, stop/trip insights, and CSV/GPX exports. Stop and trip insights are estimates from sightings; long gaps are left unconnected and no continuous GPS route is inferred.
 - Optional location-quality metadata: horizontal accuracy, source quality flags, grouped sample count, and coarse battery status. Missing metadata remains unknown rather than being invented.
+- Geofence monitoring runs in the service background even when Location History collection is disabled. It uses only new, recent, quality-checked reports, establishes a baseline on the first observation, re-baselines after long gaps, and keeps a 30-day local visit/event history.
 - Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
@@ -54,7 +56,7 @@ PingRelay map dashboard + authenticated API
 Raspberry Pi Zero 2 W
 ```
 
-The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Movement Insights detects candidate stops from nearby sightings and estimates trips between detected stops. Segments separated by more than two hours are not connected, and low-confidence points are excluded when source metadata marks them inaccurate or reports accuracy worse than 500 metres. These estimates describe observations, not continuous presence or a reconstructed GPS route. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. GPX exports independent waypoints, not a continuous track. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
+The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider and records each unique real report; the browser does not need to be open. Configured geofences also wake this worker even when history collection is off. New, recent reports are tested against each zone and generate local entry/exit events and visit-duration records. Circle boundaries use a small hysteresis margin to reduce repeated alerts from location jitter. The first observation establishes a baseline rather than generating a false arrival, and gaps longer than two hours are re-baselined rather than guessed. History playback and Movement Insights continue to summarize reported sightings only: neither a visit nor a line between reports proves continuous presence or reconstructs the route taken. Authenticated CSV and GPX downloads let you keep a separate copy of recorded points. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 
 **Refresh does not force Apple Find My, nearby Apple devices, or the accessory to create a new location report.** Find My is a crowdsourced network, and reports can be delayed or unavailable.
 
@@ -274,6 +276,16 @@ For manual email delivery with more than one tracker, specify the tracker ID:
 ./ping-relay send --tracker spare
 ```
 
+## Geofences and visits
+
+Open **Geofences** in the dashboard drawer to create a circle around a place for the selected tracker. Each zone can record entry and exit events, track visit durations, and optionally send email alerts to the recipients already configured in PingRelay. Email alerts are **off by default** for every new zone. Zones and their visit/event state are stored locally in `data/geofences.json` and `data/geofence_state.json`, with owner-only file permissions; automatic backups include them.
+
+The first valid report for a zone establishes the initial inside/outside baseline. It does not produce a false entry or exit alert. Subsequent transitions require a newer, recent report. Reports marked TEST, old, or inaccurate, reports with accuracy worse than 500 metres, and reports older than the selected tracker's freshness limit are ignored. If the gap between observations exceeds two hours, PingRelay re-baselines rather than guessing whether a crossing happened during the gap. Circle boundaries use a hysteresis margin (up to 50 metres, or 20% of the radius) to reduce boundary flapping. Polygon boundaries are supported by the local engine; the current dashboard editor creates circles.
+
+The visit list summarizes the last 30 days. A visit that was already underway when monitoring started is labelled as first seen rather than claiming an observed arrival. Editing a zone's boundary resets its current monitoring baseline but preserves completed visits; deleting a zone removes its saved visit/event history. The authenticated `/api/geofences/visits` endpoint supports date-filtered visit reports.
+
+Only configure geofences for a tracker you own or whose location has been knowingly shared with you. A visit means that a location report fell inside the boundary; it is not proof that a person was physically present. Crowdsourced Find My reports can be delayed or inaccurate, and PingRelay still does not retrieve Apple Find My reports directly.
+
 ## Location bridge format
 
 Until a verified Find My adapter is available, the configured `json_file` provider reads `data/current_location.json`.
@@ -317,7 +329,7 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 
 ## Security and privacy
 
-- Keep `.env`, `config.json`, live location data, dashboard settings, activity data, and logs out of Git.
+- Keep `.env`, `config.json`, live location data, dashboard settings, activity data, geofence definitions/state, and logs out of Git.
 - Keep the API bearer token, password hash, SMTP secret, and all local state private. Dashboard passwords are verified with PBKDF2-SHA256 and a unique random salt; plaintext passwords are never written to disk.
 - Browser sessions use an HttpOnly, SameSite=Strict cookie, expire after 30 minutes of inactivity or 12 hours maximum, and are invalidated when the service restarts. Failed logins are rate-limited.
 - Mutating browser requests are checked for same-origin; the API still accepts bearer tokens for existing trusted integrations.
