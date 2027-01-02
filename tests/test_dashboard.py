@@ -794,7 +794,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_corridor_dwell_and_google_maps_pinpoint_controls_are_wired(self):
         self.assertIn('id="mapPinButton"', self.html)
-        self.assertIn('placeholder="Search a place or coordinates"', self.html)
+        self.assertIn('placeholder="Search places or coordinates"', self.html)
         self.assertIn("function pinpointMapLocation(", self.javascript)
         self.assertIn("function googleMapsSearchUrl(query)", self.javascript)
         self.assertIn("window.open(googleMapsSearchUrl(query)", self.javascript)
