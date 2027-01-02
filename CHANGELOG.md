@@ -2,6 +2,15 @@
 
 All notable project changes are recorded here.
 
+## [1.13.0] - 2027-01-02
+
+- Added authenticated CSV import/export for circle, area, and route geofence definitions, with all-or-nothing validation, fresh IDs, selected-tracker scoping, and append-only imports.
+- Kept exported zone definitions separate from tracker reports, location history, visits, and event history; escaped formula-leading names in PingRelay's versioned export.
+- Added TagLogger-inspired route-specific event and email wording: back on route, left route, and still off route.
+- Displayed recent per-zone events and scaled route-corridor map overlays approximately with map zoom while retaining metre-based boundary calculations.
+- Added import/export, format-validation, route-language, and dashboard wiring regression tests.
+
+
 ## [1.12.0] - 2027-01-02
 
 - Added route-corridor geofences with map-drawn centreline paths and configurable full corridor width.

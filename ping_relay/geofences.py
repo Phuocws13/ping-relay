@@ -680,7 +680,23 @@ def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> Email
     zone_name = str(event.get("geofence_name", "Geofence"))
     tracker_name = str(event.get("tracker_name", "Tracker"))
     event_type = event.get("event")
-    action = "entered" if event_type == "entry" else "exited" if event_type == "exit" else "is still outside"
+    route_event = event.get("geofence_type") == "corridor"
+    if route_event:
+        action = (
+            "back on the route" if event_type == "entry"
+            else "left the route" if event_type == "exit"
+            else "still off the route"
+        )
+        summary = (
+            f"{tracker_name} is back on the route '{zone_name}'."
+            if event_type == "entry"
+            else f"{tracker_name} left the route '{zone_name}'."
+            if event_type == "exit"
+            else f"{tracker_name} is still off the route '{zone_name}'."
+        )
+    else:
+        action = "entered" if event_type == "entry" else "exited" if event_type == "exit" else "is still outside"
+        summary = f"{tracker_name} {action} the geofence '{zone_name}'."
     subject = f"PingRelay Geofence: {tracker_name} {action} {zone_name}"
     if "\r" in subject or "\n" in subject:
         raise GeofenceError("Geofence email subject contains an invalid line break")
@@ -697,7 +713,7 @@ def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> Email
         else "Visit duration will be available after an exit report."
     )
     message.set_content(
-        f"{tracker_name} {action} the geofence '{zone_name}'.\n"
+        f"{summary}\n"
         f"Reported at: {event.get('timestamp', 'Unknown time')}\n"
         f"{details}\n\n"
         "This alert is based on the latest location report. Crowdsourced location updates may be delayed."
@@ -715,4 +731,6 @@ def deliver_geofence_alert(event: dict[str, Any], zone: dict[str, Any],
         return
     if event.get("event") == "dwell" and not zone.get("dwell_enabled", False):
         return
-    send_message(build_geofence_email(event, config), config, logger)
+    email_event = dict(event)
+    email_event["geofence_type"] = zone.get("type")
+    send_message(build_geofence_email(email_event, config), config, logger)
