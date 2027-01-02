@@ -568,7 +568,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
 
     def test_password_only_login_and_project_branding(self):
-        self.assertIn("<title>Ping-relay — __PINGRELAY_HOSTNAME__</title>", self.html)
+        self.assertIn("<title>Ping-relay __PINGRELAY_HOSTNAME__</title>", self.html)
         self.assertIn('id="unlockTitle">Ping-<strong>relay</strong>', self.html)
         self.assertIn('id="passwordInput"', self.html)
         self.assertIn("<strong>Log in</strong>", self.html)
