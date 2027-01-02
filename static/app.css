@@ -1472,3 +1472,50 @@ button, input, textarea, select {
 /* Status states take precedence over the per-tracker palette. */
 .tracker-pin.stale:before { background:#d28a22 !important; }
 .tracker-pin.test:before { background:#8b5cf6 !important; }
+
+
+/* PingRelay 1.9.0 — local movement insights. */
+.history-insights {
+  display:grid; gap:12px; margin:13px 0 15px; padding:13px;
+  border:1px solid #dce4ee; border-radius:14px;
+  background:rgba(148,163,184,.07);
+}
+.history-insights[hidden] { display:none !important; }
+.history-insight-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+}
+.history-insight-card {
+  display:grid; gap:4px; min-width:0; padding:10px;
+  border:1px solid #dce4ee; border-radius:10px;
+  background:rgba(255,255,255,.7);
+}
+.history-insight-card span { color:#64748b; font-size:10px; line-height:1.35; }
+.history-insight-card strong {
+  color:#1e293b; font-size:16px; line-height:1.3;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.history-insight-note { margin:0; color:#64748b; font-size:11px; line-height:1.55; }
+.history-insight-list { display:grid; gap:7px; }
+.history-insight-list h4 { margin:5px 0 0; color:#334155; font-size:12px; line-height:1.35; font-weight:700; }
+.history-insight-item {
+  display:grid; gap:3px; padding:9px 10px;
+  border:1px solid #dce4ee; border-radius:10px;
+  background:rgba(255,255,255,.7);
+}
+.history-insight-item strong { color:#334155; font-size:12px; }
+.history-insight-item span { color:#475569; font-size:11px; line-height:1.45; }
+.history-insight-item small,.history-insight-empty {
+  margin:0; color:#64748b; font-size:10px; line-height:1.5; overflow-wrap:anywhere;
+}
+:root[data-theme="dark"] .history-insights,
+:root[data-theme="dark"] .history-insight-card,
+:root[data-theme="dark"] .history-insight-item {
+  border-color:#394a60; background:rgba(20,33,51,.72);
+}
+:root[data-theme="dark"] .history-insight-card strong,
+:root[data-theme="dark"] .history-insight-list h4,
+:root[data-theme="dark"] .history-insight-item strong { color:#e5edf7; }
+:root[data-theme="dark"] .history-insight-item span { color:#cbd5e1; }
+@media (min-width:560px) {
+  .history-insight-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
