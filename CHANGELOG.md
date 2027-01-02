@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.16.0] - 2027-01-02
+
+- Added a View on map action to each saved geofence card; it fits the map to circle, polygon, or route-corridor bounds and opens the zone popup.
+- On narrow screens, the navigation drawer closes before map navigation so the selected zone is visible.
+- Kept this as browser-only navigation with no new external services, storage, or geofence calculation changes.
+- Added dashboard regression checks for zone selection, map fitting, popup opening, and mobile drawer handling.
+
 ## [1.15.0] - 2027-01-02
 
 - Added automatic satellite-imagery failover: after repeated initial Esri tile failures, the map switches to EOX Sentinel-2 cloudless imagery with visible provider attribution.
