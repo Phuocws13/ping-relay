@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from math import asin, cos, radians, sin, sqrt
+from math import asin, atan, cos, degrees, exp, floor, log, pi, radians, sin, sqrt, tan
 from typing import Any
 
 _EARTH_RADIUS_METERS = 6_371_008.8
@@ -204,4 +204,118 @@ def analyze_location_history(
             "minimum_trip_distance_meters": float(min_trip_distance_meters),
             "maximum_accuracy_meters": _MAX_ANALYSIS_ACCURACY_METERS,
         },
+    }
+
+
+_MERCATOR_RADIUS_METERS = 6_378_137.0
+_MERCATOR_MAX_LATITUDE = 85.0511287798066
+_MAX_HEATMAP_POINTS = 20_000
+
+
+def build_location_heatmap(
+    entries: list[dict[str, Any]],
+    *,
+    cell_size_meters: float = 120.0,
+    max_cells: int = 400,
+) -> dict[str, Any]:
+    """Aggregate saved sightings into a bounded Web Mercator density grid.
+
+    The caller supplies an already date- and tracker-filtered history window.
+    No route is interpolated and no additional data is persisted.
+    """
+    if not isinstance(entries, list):
+        raise ValueError("Heatmap entries must be a list")
+    if (
+        isinstance(cell_size_meters, bool)
+        or not isinstance(cell_size_meters, (int, float))
+        or not 25 <= cell_size_meters <= 5_000
+    ):
+        raise ValueError("Heatmap cell size must be between 25 and 5,000 metres")
+    if isinstance(max_cells, bool) or not isinstance(max_cells, int) or not 4 <= max_cells <= 1_000:
+        raise ValueError("Heatmap cell limit must be between 4 and 1,000")
+
+    projected: list[tuple[float, float]] = []
+    excluded_quality = 0
+    invalid_points = 0
+    for entry in entries[-_MAX_HEATMAP_POINTS:]:
+        if not isinstance(entry, dict):
+            invalid_points += 1
+            continue
+        timestamp = _timestamp(entry.get("last_reported_at"))
+        latitude = entry.get("latitude")
+        longitude = entry.get("longitude")
+        if (
+            timestamp is None
+            or isinstance(latitude, bool)
+            or not isinstance(latitude, (int, float))
+            or isinstance(longitude, bool)
+            or not isinstance(longitude, (int, float))
+            or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)
+        ):
+            invalid_points += 1
+            continue
+
+        accuracy = entry.get("accuracy_meters")
+        if (
+            entry.get("is_inaccurate") is True
+            or entry.get("is_old") is True
+            or (
+                isinstance(accuracy, (int, float))
+                and not isinstance(accuracy, bool)
+                and accuracy > _MAX_ANALYSIS_ACCURACY_METERS
+            )
+        ):
+            excluded_quality += 1
+            continue
+
+        clamped_latitude = max(
+            -_MERCATOR_MAX_LATITUDE,
+            min(_MERCATOR_MAX_LATITUDE, float(latitude)),
+        )
+        latitude_radians = radians(clamped_latitude)
+        x = _MERCATOR_RADIUS_METERS * radians(float(longitude))
+        y = _MERCATOR_RADIUS_METERS * log(tan(pi / 4 + latitude_radians / 2))
+        projected.append((x, y))
+
+    size = float(cell_size_meters)
+
+    def make_cells(cell_size: float) -> dict[tuple[int, int], int]:
+        cells: dict[tuple[int, int], int] = {}
+        for x, y in projected:
+            key = (floor(x / cell_size), floor(y / cell_size))
+            cells[key] = cells.get(key, 0) + 1
+        return cells
+
+    buckets = make_cells(size)
+    while len(buckets) > max_cells and size < 50_000_000:
+        size *= 2
+        buckets = make_cells(size)
+
+    cells = []
+    for (cell_x, cell_y), count in sorted(
+        buckets.items(),
+        key=lambda item: (-item[1], item[0][0], item[0][1]),
+    ):
+        center_x = (cell_x + 0.5) * size
+        center_y = (cell_y + 0.5) * size
+        longitude = (degrees(center_x / _MERCATOR_RADIUS_METERS) + 180) % 360 - 180
+        latitude = degrees(
+            2 * atan(exp(center_y / _MERCATOR_RADIUS_METERS)) - pi / 2
+        )
+        latitude = max(
+            -_MERCATOR_MAX_LATITUDE,
+            min(_MERCATOR_MAX_LATITUDE, latitude),
+        )
+        cells.append({
+            "latitude": round(latitude, 6),
+            "longitude": round(longitude, 6),
+            "report_count": count,
+        })
+
+    return {
+        "usable_reports": len(projected),
+        "excluded_low_quality_reports": excluded_quality,
+        "invalid_reports": invalid_points,
+        "cell_size_meters": round(size, 1),
+        "cells": cells,
     }

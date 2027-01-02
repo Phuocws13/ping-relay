@@ -49,6 +49,9 @@
   let historyTotalCount = 0;
   let historyCursor = -1;
   let historyLayer = null;
+  let historyHeatLayer = null;
+  let historyHeatmapEnabled = false;
+  let historyHeatmapData = { cells: [], usable_reports: 0, excluded_low_quality_reports: 0, cell_size_meters: 120 };
   let historyCursorMarker = null;
   let historyPlaybackTimer = null;
   let historyFilterInitialized = false;
@@ -149,8 +152,20 @@
     historyAppliedTo = "";
     lastHistoryResponse = { enabled: false, retention_days: 7, refresh_seconds: 30, entries: [], total_count: 0 };
     if (historyLayer && map) map.removeLayer(historyLayer);
+    if (historyHeatLayer && map) map.removeLayer(historyHeatLayer);
     if (historyCursorMarker && map) map.removeLayer(historyCursorMarker);
     historyLayer = null;
+    historyHeatLayer = null;
+    historyHeatmapEnabled = false;
+    historyHeatmapData = { cells: [], usable_reports: 0, excluded_low_quality_reports: 0, cell_size_meters: 120 };
+    const heatmapButton = $("historyHeatmapToggle");
+    if (heatmapButton) {
+      heatmapButton.disabled = true;
+      heatmapButton.textContent = "Show heatmap";
+      heatmapButton.setAttribute("aria-pressed", "false");
+    }
+    const heatmapStatus = $("historyHeatmapStatus");
+    if (heatmapStatus) heatmapStatus.textContent = "Sign in to view saved-report density.";
     historyCursorMarker = null;
     $("locationHistorySection").hidden = true;
     $("locationHistoryList").innerHTML = '<div class="empty-activity">Sign in to view location history.</div>';
@@ -230,6 +245,7 @@
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
     map.on("zoomend", updateCorridorMapWidths);
+    map.on("zoomend", renderHistoryHeatmap);
     map.on("click", (event) => {
       if (!pinpointMode || geofenceDrawing) return;
       pinpointMapLocation(event.latlng.lat, event.latlng.lng, "Dropped map pin");
@@ -453,6 +469,22 @@
 
   function googleMapsSearchUrl(query) {
     return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
+  }
+
+  function googleMapsDirectionsUrl(origin, destination) {
+    const originLatitude = Number(origin?.latitude);
+    const originLongitude = Number(origin?.longitude);
+    const destinationLatitude = Number(destination?.latitude);
+    const destinationLongitude = Number(destination?.longitude);
+    const valid = (latitude, longitude) => Number.isFinite(latitude) && Number.isFinite(longitude)
+      && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+    if (!valid(originLatitude, originLongitude) || !valid(destinationLatitude, destinationLongitude)) return "";
+    const parameters = new URLSearchParams({
+      api: "1",
+      origin: originLatitude.toFixed(6) + "," + originLongitude.toFixed(6),
+      destination: destinationLatitude.toFixed(6) + "," + destinationLongitude.toFixed(6)
+    });
+    return "https://www.google.com/maps/dir/?" + parameters.toString();
   }
 
   function setPinpointMode(enabled) {
@@ -694,6 +726,63 @@
     }
   }
 
+  function renderHistoryHeatmap() {
+    const button = $("historyHeatmapToggle");
+    const status = $("historyHeatmapStatus");
+    if (!button || !status) return;
+
+    const cells = Array.isArray(historyHeatmapData?.cells) ? historyHeatmapData.cells : [];
+    const usable = Number(historyHeatmapData?.usable_reports) || 0;
+    const excluded = Number(historyHeatmapData?.excluded_low_quality_reports) || 0;
+    const cellSize = Number(historyHeatmapData?.cell_size_meters) || 120;
+    if (!cells.length) historyHeatmapEnabled = false;
+
+    button.disabled = cells.length === 0;
+    button.textContent = historyHeatmapEnabled ? "Hide heatmap" : "Show heatmap";
+    button.setAttribute("aria-pressed", String(historyHeatmapEnabled));
+    status.textContent = cells.length
+      ? usable.toLocaleString() + " quality-filtered report(s) · " + cells.length.toLocaleString()
+        + " density cell(s) · approx. " + Math.round(cellSize).toLocaleString() + " m grid"
+        + (excluded ? " · " + excluded.toLocaleString() + " low-confidence report(s) excluded" : "")
+      : "No quality-filtered reports are available in this date range.";
+
+    if (historyHeatLayer && map) map.removeLayer(historyHeatLayer);
+    historyHeatLayer = null;
+    if (!historyHeatmapEnabled || !map || !window.L || !cells.length) return;
+
+    const maximum = Math.max(1, ...cells.map((cell) => Number(cell.report_count) || 0));
+    const layer = L.layerGroup();
+    cells.forEach((cell) => {
+      const latitude = Number(cell.latitude);
+      const longitude = Number(cell.longitude);
+      const count = Number(cell.report_count);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+          || !Number.isInteger(count) || count < 1
+          || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;
+      const strength = Math.log1p(count) / Math.log1p(maximum);
+      const color = strength >= 0.78 ? "#ef4444"
+        : strength >= 0.56 ? "#f97316"
+          : strength >= 0.34 ? "#eab308" : "#2563eb";
+      const metersPerPixel = 156543.03392
+        * Math.max(0.01, Math.cos(latitude * Math.PI / 180))
+        / Math.pow(2, map.getZoom());
+      const radius = Math.max(4, Math.min(28, cellSize / (2 * metersPerPixel)));
+      L.circleMarker([latitude, longitude], {
+        radius,
+        stroke: false,
+        fillColor: color,
+        fillOpacity: 0.22 + strength * 0.42,
+        interactive: true,
+        className: "history-heat-cell"
+      }).bindTooltip(count.toLocaleString() + " recorded report(s) in this area", {
+        direction: "top",
+        opacity: 0.95
+      }).addTo(layer);
+    });
+    historyHeatLayer = layer.addTo(map);
+    if (historyCursorMarker) historyCursorMarker.bringToFront();
+  }
+
   function formatInsightMinutes(value) {
     const total = Math.max(0, Math.round(Number(value) || 0));
     const hours = Math.floor(total / 60);
@@ -734,7 +823,7 @@
       + " low-confidence report(s) excluded from insights.";
     $("historyInsightNote").textContent = "Estimated from observed reports only. "
       + gapText + " " + qualityText
-      + " Stops are proximity patterns, not proof of continuous presence; distance is straight-line between sightings, not a GPS route.";
+      + " Stops are proximity patterns, not proof of continuous presence; distance is straight-line between sightings, not a GPS route. Google Maps directions are suggestions, not recorded tracker paths.";
 
     $("historyStopsList").innerHTML = stops.length ? stops.slice(0, 12).map((stop, index) => {
       const start = escapeHtml(formatInsightTimestamp(stop.start_at));
@@ -743,21 +832,32 @@
       const longitude = Number(stop.longitude);
       const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude)
         ? latitude.toFixed(5) + ", " + longitude.toFixed(5) : "Coordinates unavailable";
+      const mapUrl = Number.isFinite(latitude) && Number.isFinite(longitude)
+        && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180
+        ? googleMapsSearchUrl(latitude.toFixed(6) + "," + longitude.toFixed(6)) : "";
       return '<div class="history-insight-item"><strong>Stop ' + (index + 1) + '</strong>'
         + '<span>' + start + ' → ' + end + '</span>'
         + '<small>Observed window ' + escapeHtml(formatInsightMinutes(stop.observed_window_minutes))
-        + ' · ' + Number(stop.report_count || 0) + ' report(s) · ' + escapeHtml(coordinates) + '</small></div>';
+        + ' · ' + Number(stop.report_count || 0) + ' report(s) · ' + escapeHtml(coordinates) + '</small>'
+        + (mapUrl ? '<a class="history-insight-map-link" href="' + escapeHtml(mapUrl)
+          + '" target="_blank" rel="noopener noreferrer">Open stop in Google Maps</a>' : "") + '</div>';
     }).join("") : '<p class="history-insight-empty">No stop pattern met the current detection thresholds.</p>';
 
     $("historyTripsList").innerHTML = trips.length ? trips.slice(0, 12).map((trip) => {
       const start = escapeHtml(formatInsightTimestamp(trip.start_at));
       const end = escapeHtml(formatInsightTimestamp(trip.end_at));
+      const origin = stops[Number(trip.from_stop) - 1];
+      const destination = stops[Number(trip.to_stop) - 1];
+      const directionsUrl = origin && destination ? googleMapsDirectionsUrl(origin, destination) : "";
       return '<div class="history-insight-item"><strong>Stop ' + Number(trip.from_stop)
         + ' → Stop ' + Number(trip.to_stop) + '</strong>'
         + '<span>' + start + ' → ' + end + '</span>'
         + '<small>About ' + Number(trip.distance_km || 0).toFixed(2) + ' km straight-line · '
         + escapeHtml(formatInsightMinutes(trip.observed_window_minutes)) + ' observed window · '
-        + Number(trip.report_count || 0) + ' report(s)</small></div>';
+        + Number(trip.report_count || 0) + ' report(s)</small>'
+        + (directionsUrl ? '<a class="history-insight-map-link" href="' + escapeHtml(directionsUrl)
+          + '" target="_blank" rel="noopener noreferrer">Get suggested directions in Google Maps</a>' : "")
+        + '</div>';
     }).join("") : '<p class="history-insight-empty">No trip could be estimated between detected stops without crossing a long report gap.</p>';
   }
 
@@ -773,6 +873,9 @@
     if (!unchanged) stopHistoryPlayback();
 
     historyEntries = entries;
+    historyHeatmapData = data.heatmap && typeof data.heatmap === "object"
+      ? data.heatmap
+      : { cells: [], usable_reports: 0, excluded_low_quality_reports: 0, cell_size_meters: 120 };
     historyTotalCount = Number(data.total_count) || entries.length;
     lastHistoryResponse = { ...data, entries };
     initializeHistoryDates(data.retention_days, data.from, data.to);
@@ -797,6 +900,7 @@
       historyCursor = -1;
       stopHistoryPlayback();
       drawHistoryRoute(false);
+      renderHistoryHeatmap();
       return;
     }
 
@@ -838,6 +942,7 @@
       if (historyCursor < 0) historyCursor = entries.length - 1;
       setHistoryCursor(historyCursor, false);
     }
+    renderHistoryHeatmap();
   }
 
   async function reloadLocationHistory(fitBounds = false) {
@@ -1945,6 +2050,11 @@
     setHistoryCursor(Number($("historyTimelineInput").value), false);
   });
   $("historyPlayButton").addEventListener("click", toggleHistoryPlayback);
+  $("historyHeatmapToggle").addEventListener("click", () => {
+    if (!Array.isArray(historyHeatmapData?.cells) || !historyHeatmapData.cells.length) return;
+    historyHeatmapEnabled = !historyHeatmapEnabled;
+    renderHistoryHeatmap();
+  });
   $("exportHistoryCsv").addEventListener("click", () => downloadHistoryExport("csv"));
   $("exportHistoryGpx").addEventListener("click", () => downloadHistoryExport("gpx"));
   $("locationHistoryList").addEventListener("click", (event) => {

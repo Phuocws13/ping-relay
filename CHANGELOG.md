@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.14.0] - 2027-01-02
+
+- Added an optional location-history heatmap for the active tracker and selected date range, aggregated from saved, quality-filtered reports into a bounded adaptive Web Mercator density grid.
+- Kept density aggregation on the authenticated history response, capped at 400 cells by default, without storing additional data or adding map dependencies.
+- Added direct Google Maps links for detected stop centers and suggested directions between detected stops, explicitly distinguishing Google-calculated directions from observed tracker paths.
+- Added heatmap aggregation, quality-filtering, cell-limit, adaptive-grid, and dashboard wiring tests.
+
 ## [1.13.0] - 2027-01-02
 
 - Added authenticated CSV import/export for circle, area, and route geofence definitions, with all-or-nothing validation, fresh IDs, selected-tracker scoping, and append-only imports.

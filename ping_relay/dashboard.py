@@ -26,7 +26,7 @@ from . import __version__
 from .config import resolve_project_path
 from .backups import BackupError, create_backup, list_backups, resolve_backup_directory, verify_backup
 
-from .analytics import analyze_location_history
+from .analytics import analyze_location_history, build_location_heatmap
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .findmy_readiness import get_findmy_readiness
@@ -1364,6 +1364,7 @@ def run_dashboard(
                         selected_history_path, retention, start_time, end_time, limit=20000
                     )
                     insights = analyze_location_history(all_entries)
+                    heatmap = build_location_heatmap(all_entries)
                     entries = all_entries[-1500:]
                     for entry in entries:
                         entry["coordinates"] = f"{float(entry['latitude']):.6f}, {float(entry['longitude']):.6f}"
@@ -1382,6 +1383,7 @@ def run_dashboard(
                         "to": end_day.isoformat() if end_day else None,
                         "entries": entries,
                         "insights": insights,
+                        "heatmap": heatmap,
                         "total_count": total_count,
                         "truncated": total_count > len(entries),
                     })
