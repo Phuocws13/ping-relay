@@ -1529,11 +1529,11 @@ def run_dashboard(
                             item for item in load_geofences(geofences_path(root))
                             if item.get("tracker_id") == selected["id"]
                         ]
-                        state_summary, zone_summaries = geofence_dashboard_summary(
-                            geofence_state_path(root), zones, selected["id"],
-                            visit_limit=20, event_limit=20,
-                        )
                         if request_path == "/api/geofences":
+                            state_summary, zone_summaries = geofence_dashboard_summary(
+                                geofence_state_path(root), zones, selected["id"],
+                                visit_limit=20, event_limit=20,
+                            )
                             for item in zones:
                                 last_reported_at = state_summary.get(item["id"], {}).get("last_reported_at")
                                 item["last_reported_at"] = last_reported_at
