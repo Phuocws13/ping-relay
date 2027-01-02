@@ -1629,3 +1629,9 @@ button, input, textarea, select {
 #geofenceCorridorWidthFields[hidden], #geofenceDwellOptions[hidden] { display:none !important; }
 .leaflet-popup-content a { color:#2563eb; font-weight:700; text-decoration:none; }
 .leaflet-popup-content a:hover { text-decoration:underline; }
+
+/* PingRelay 1.13.0 — geofence exchange and route-aware event summaries. */
+.geofence-exchange-actions { margin: 0 0 8px; }
+.geofence-event-row { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.geofence-recent-events { display: grid; gap: 2px; padding-top: 2px; }
+:root[data-theme="dark"] .geofence-event-row { color: #aab8ca; }
