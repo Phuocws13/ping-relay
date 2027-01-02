@@ -25,58 +25,327 @@ from .providers.json_file import JsonFileProvider, write_location_file
 from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, tracker_config
 
 
+def _add_config_option(parser: argparse.ArgumentParser) -> None:
+    """Allow --config both before and after a command without overriding an earlier value."""
+    parser.add_argument(
+        "-c", "--config", type=Path, default=argparse.SUPPRESS,
+        help="Path to config.json (default: project config.json)",
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ping-relay",
-        description="Private Ping-relay location dashboard and notification service. The live Find My provider is a separate integration step.",
+        description=(
+            "Manage the private Ping-relay location dashboard, notifications, "
+            "location provider, and protected backups."
+        ),
+        epilog=(
+            "Run 'ping-relay help COMMAND' for command help. Legacy command forms "
+            "remain available for existing scripts."
+        ),
+        allow_abbrev=False,
     )
-    parser.add_argument("--config", type=Path, default=None, help="Path to config.json (default: project config.json)")
-    parser.add_argument("--version", action="version", version=f"Ping-relay {__version__}")
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument(
+        "-c", "--config", type=Path, default=None,
+        help="Path to config.json (default: project config.json)",
+    )
+    parser.add_argument(
+        "-v", "--version", action="version",
+        version=f"Ping-relay {__version__}",
+    )
+    commands = parser.add_subparsers(
+        dest="command", title="Commands", metavar="COMMAND",
+    )
 
-    commands.add_parser("check", help="Validate configuration and show readiness")
-    preview = commands.add_parser("preview", help="Render a local email preview without sending")
-    preview.add_argument("--test-data", action="store_true", help="Use clearly labelled simulated coordinates")
-    preview.add_argument("--output", type=Path, default=Path("output/preview.html"), help="HTML preview output path")
+    help_parser = commands.add_parser("help", help="Show help for Ping-relay or a command")
+    help_parser.add_argument("command_path", nargs="*", metavar="COMMAND")
 
-    test_email = commands.add_parser("test-email", help="Send a clearly labelled test email using simulated data")
-    test_email.add_argument("--confirm", action="store_true", help="Required confirmation that the message uses fake coordinates")
+    commands.add_parser(
+        "version", help="Show the installed Ping-relay version",
+    )
+    commands.add_parser(
+        "status", help="Show configuration and local service readiness",
+    )
+    commands.add_parser(
+        "check", aliases=["diagnose", "diagnostics"],
+        help="Validate configuration and show readiness",
+    )
+    serve = commands.add_parser(
+        "serve", help="Run the private map dashboard and authenticated API",
+    )
+    _add_config_option(serve)
 
-    send = commands.add_parser("send", help="Retrieve a tracker report and send an email")
-    send.add_argument("--tracker", help="Tracker ID (required when multiple trackers are configured)")
-    send.add_argument("--force-stale", action="store_true", help="Override stale-location blocking; use only after reviewing the age")
+    location = commands.add_parser(
+        "location", aliases=["loc"],
+        help="Validate or simulate a location-provider report",
+    )
+    _add_config_option(location)
+    location_actions = location.add_subparsers(
+        dest="location_action", required=True, metavar="ACTION",
+    )
+    location_validate = location_actions.add_parser(
+        "validate", help="Validate a location bridge JSON file without sending email",
+    )
+    _add_config_option(location_validate)
+    location_validate.add_argument(
+        "--file", type=Path, default=None,
+        help="File to validate (default: configured live bridge)",
+    )
+    location_simulate = location_actions.add_parser(
+        "simulate", help="Write a clearly marked TEST report to a separate JSON file",
+    )
+    _add_config_option(location_simulate)
+    location_simulate.add_argument(
+        "--latitude", type=float, default=0.0,
+        help="Test latitude (default: 0)",
+    )
+    location_simulate.add_argument(
+        "--longitude", type=float, default=0.0,
+        help="Test longitude (default: 0)",
+    )
+    location_simulate.add_argument(
+        "--output", type=Path, default=Path("data/simulated_location.json"),
+        help="Test path; never overwrites the configured live bridge by default",
+    )
 
-    commands.add_parser("status", help="Show non-sensitive service readiness")
-    commands.add_parser("findmy-check", help="Check local Find My library readiness without signing in or contacting Apple")
-    commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
-    commands.add_parser("setup-login", help="Set the dashboard password hash in .env")
-    commands.add_parser("backup", help="Create and verify a protected backup of config and application data")
-    commands.add_parser("backup-list", help="List available protected Ping-relay backups")
-    backup_verify = commands.add_parser("backup-verify", help="Verify a backup archive and every file checksum")
-    backup_verify.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
-    backup_restore = commands.add_parser("backup-restore", help="Restore config and data from a verified backup")
-    backup_restore.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
-    backup_restore.add_argument("--confirm", action="store_true", help="Confirm service is stopped and files may be replaced")
+    email = commands.add_parser(
+        "email", aliases=["mail"],
+        help="Preview, test, or send a location email",
+    )
+    _add_config_option(email)
+    email_actions = email.add_subparsers(
+        dest="email_action", required=True, metavar="ACTION",
+    )
+    email_send = email_actions.add_parser(
+        "send", help="Send the latest valid report for a tracker",
+    )
+    _add_config_option(email_send)
+    email_send.add_argument(
+        "--tracker", help="Tracker ID (required when multiple trackers are configured)",
+    )
+    email_send.add_argument(
+        "--force-stale", action="store_true",
+        help="Override stale-location blocking after reviewing the report age",
+    )
+    email_preview = email_actions.add_parser(
+        "preview", help="Render an email locally without sending it",
+    )
+    _add_config_option(email_preview)
+    email_preview.add_argument(
+        "--test-data", action="store_true",
+        help="Use clearly labelled simulated coordinates",
+    )
+    email_preview.add_argument(
+        "--output", type=Path, default=Path("output/preview.html"),
+        help="HTML preview output path",
+    )
+    email_test = email_actions.add_parser(
+        "test", help="Send a clearly labelled test email using simulated data",
+    )
+    _add_config_option(email_test)
+    email_test.add_argument(
+        "--confirm", action="store_true",
+        help="Required confirmation that the message contains simulated coordinates",
+    )
 
-    backup_encrypt = commands.add_parser("backup-encrypt", help="Encrypt a verified backup to an age public recipient")
-    backup_encrypt.add_argument("--file", type=Path, required=True, help="Verified .tar.gz backup archive")
-    backup_encrypt.add_argument("--recipient", required=True, help="age X25519 public recipient (age1...)")
-    backup_encrypt.add_argument("--output", type=Path, required=True, help="New output path, e.g. /mnt/backup/pingrelay.tar.gz.age")
+    auth = commands.add_parser(
+        "auth", help="Manage dashboard authentication and API credentials",
+    )
+    _add_config_option(auth)
+    auth_actions = auth.add_subparsers(
+        dest="auth_action", required=True, metavar="ACTION",
+    )
+    auth_password = auth_actions.add_parser(
+        "setup-password", help="Set the dashboard password hash in .env",
+    )
+    _add_config_option(auth_password)
+    auth_token = auth_actions.add_parser(
+        "token", help="Generate a random private dashboard/API bearer token",
+    )
+    _add_config_option(auth_token)
 
-    backup_decrypt = commands.add_parser("backup-decrypt", help="Decrypt an age backup and verify its Ping-relay manifest")
-    backup_decrypt.add_argument("--file", type=Path, required=True, help="Encrypted .age archive")
-    backup_decrypt.add_argument("--identity", type=Path, required=True, help="Private age identity file (kept private)")
-    backup_decrypt.add_argument("--output", type=Path, required=True, help="New output path for the verified .tar.gz archive")
-    simulator = commands.add_parser("simulate-location", help="Write a clearly marked test report to a separate JSON file")
-    simulator.add_argument("--latitude", type=float, default=0.0, help="Test latitude (default: 0)")
-    simulator.add_argument("--longitude", type=float, default=0.0, help="Test longitude (default: 0)")
-    simulator.add_argument("--output", type=Path, default=Path("data/simulated_location.json"), help="Test path; does not overwrite the configured live bridge by default")
-    validator = commands.add_parser("validate-location", help="Validate a location bridge JSON file without sending email")
-    validator.add_argument("--file", type=Path, default=None, help="File to validate (default: configured live bridge)")
-    commands.add_parser("serve", help="Run the private map dashboard and authenticated API")
+    backup = commands.add_parser(
+        "backup", help="Create, inspect, restore, or encrypt a protected backup",
+    )
+    _add_config_option(backup)
+    backup_actions = backup.add_subparsers(
+        dest="backup_action", required=False, metavar="ACTION",
+    )
+    backup.set_defaults(backup_action="create")
+    backup_create = backup_actions.add_parser(
+        "create", help="Create and verify a protected backup",
+    )
+    _add_config_option(backup_create)
+    backup_list = backup_actions.add_parser(
+        "list", help="List available Ping-relay backups",
+    )
+    _add_config_option(backup_list)
+    backup_verify = backup_actions.add_parser(
+        "verify", help="Verify a backup archive and every file checksum",
+    )
+    _add_config_option(backup_verify)
+    backup_verify.add_argument(
+        "--file", type=Path, required=True, help="Backup archive path or filename",
+    )
+    backup_restore = backup_actions.add_parser(
+        "restore", help="Restore configuration and application data from a verified backup",
+    )
+    _add_config_option(backup_restore)
+    backup_restore.add_argument(
+        "--file", type=Path, required=True, help="Backup archive path or filename",
+    )
+    backup_restore.add_argument(
+        "--confirm", action="store_true",
+        help="Confirm that ping-relay.service is stopped and files may be replaced",
+    )
+    backup_encrypt = backup_actions.add_parser(
+        "encrypt", help="Encrypt a verified backup to an age public recipient",
+    )
+    _add_config_option(backup_encrypt)
+    backup_encrypt.add_argument(
+        "--file", type=Path, required=True, help="Verified .tar.gz backup archive",
+    )
+    backup_encrypt.add_argument(
+        "--recipient", required=True, help="age X25519 public recipient (age1...)",
+    )
+    backup_encrypt.add_argument(
+        "--output", type=Path, required=True,
+        help="New output path, preferably on separate storage",
+    )
+    backup_decrypt = backup_actions.add_parser(
+        "decrypt", help="Decrypt an age backup and verify its Ping-relay manifest",
+    )
+    _add_config_option(backup_decrypt)
+    backup_decrypt.add_argument(
+        "--file", type=Path, required=True, help="Encrypted .age archive",
+    )
+    backup_decrypt.add_argument(
+        "--identity", type=Path, required=True,
+        help="Private age identity file (keep it on a separate trusted device)",
+    )
+    backup_decrypt.add_argument(
+        "--output", type=Path, required=True,
+        help="New output path for the verified .tar.gz archive",
+    )
+
+    findmy = commands.add_parser(
+        "findmy", help="Inspect local Find My library readiness",
+    )
+    findmy_actions = findmy.add_subparsers(
+        dest="findmy_action", required=True, metavar="ACTION",
+    )
+    findmy_actions.add_parser(
+        "check", help="Check local package metadata without signing in or contacting Apple",
+    )
+
+    # Compatibility commands: retain the old command names for shell scripts and
+    # existing installations while presenting the grouped interface above.
+    legacy_preview = commands.add_parser("preview", help=argparse.SUPPRESS)
+    _add_config_option(legacy_preview)
+    legacy_preview.add_argument("--test-data", action="store_true")
+    legacy_preview.add_argument("--output", type=Path, default=Path("output/preview.html"))
+
+    legacy_test_email = commands.add_parser("test-email", help=argparse.SUPPRESS)
+    _add_config_option(legacy_test_email)
+    legacy_test_email.add_argument("--confirm", action="store_true")
+
+    legacy_send = commands.add_parser("send", help=argparse.SUPPRESS)
+    _add_config_option(legacy_send)
+    legacy_send.add_argument("--tracker")
+    legacy_send.add_argument("--force-stale", action="store_true")
+
+    for legacy_name in (
+        "findmy-check", "generate-token", "setup-login",
+        "backup-list", "simulate-location",
+    ):
+        legacy = commands.add_parser(legacy_name, help=argparse.SUPPRESS)
+        _add_config_option(legacy)
+
+    legacy_backup_verify = commands.add_parser("backup-verify", help=argparse.SUPPRESS)
+    _add_config_option(legacy_backup_verify)
+    legacy_backup_verify.add_argument("--file", type=Path, required=True)
+
+    legacy_backup_restore = commands.add_parser("backup-restore", help=argparse.SUPPRESS)
+    _add_config_option(legacy_backup_restore)
+    legacy_backup_restore.add_argument("--file", type=Path, required=True)
+    legacy_backup_restore.add_argument("--confirm", action="store_true")
+
+    legacy_backup_encrypt = commands.add_parser("backup-encrypt", help=argparse.SUPPRESS)
+    _add_config_option(legacy_backup_encrypt)
+    legacy_backup_encrypt.add_argument("--file", type=Path, required=True)
+    legacy_backup_encrypt.add_argument("--recipient", required=True)
+    legacy_backup_encrypt.add_argument("--output", type=Path, required=True)
+
+    legacy_backup_decrypt = commands.add_parser("backup-decrypt", help=argparse.SUPPRESS)
+    _add_config_option(legacy_backup_decrypt)
+    legacy_backup_decrypt.add_argument("--file", type=Path, required=True)
+    legacy_backup_decrypt.add_argument("--identity", type=Path, required=True)
+    legacy_backup_decrypt.add_argument("--output", type=Path, required=True)
+
+    legacy_simulate = commands.add_parser("simulate-location", help=argparse.SUPPRESS)
+    _add_config_option(legacy_simulate)
+    legacy_simulate.add_argument("--latitude", type=float, default=0.0)
+    legacy_simulate.add_argument("--longitude", type=float, default=0.0)
+    legacy_simulate.add_argument("--output", type=Path, default=Path("data/simulated_location.json"))
+
+    legacy_validate = commands.add_parser("validate-location", help=argparse.SUPPRESS)
+    _add_config_option(legacy_validate)
+    legacy_validate.add_argument("--file", type=Path, default=None)
+
     return parser
 
 
+def _normalize_command(args: argparse.Namespace) -> argparse.Namespace:
+    """Map grouped and compatibility command forms to the existing dispatcher."""
+    command = args.command
+    if command in {"loc", "location"}:
+        args.command = {
+            "validate": "validate-location",
+            "simulate": "simulate-location",
+        }[args.location_action]
+    elif command in {"mail", "email"}:
+        args.command = {
+            "send": "send",
+            "preview": "preview",
+            "test": "test-email",
+        }[args.email_action]
+    elif command == "auth":
+        args.command = {
+            "setup-password": "setup-login",
+            "token": "generate-token",
+        }[args.auth_action]
+    elif command == "backup":
+        args.command = {
+            "create": "backup",
+            "list": "backup-list",
+            "verify": "backup-verify",
+            "restore": "backup-restore",
+            "encrypt": "backup-encrypt",
+            "decrypt": "backup-decrypt",
+        }[args.backup_action]
+    elif command == "findmy":
+        if args.findmy_action != "check":
+            raise ValueError("Unsupported Find My command")
+        args.command = "findmy-check"
+    elif command in {"diagnose", "diagnostics"}:
+        args.command = "check"
+    return args
+
+
+def _parser_for_help(parser: argparse.ArgumentParser, command_path: list[str]) -> argparse.ArgumentParser | None:
+    current = parser
+    for token in command_path:
+        subparsers = next(
+            (action for action in current._actions if isinstance(action, argparse._SubParsersAction)),
+            None,
+        )
+        if subparsers is None:
+            return None
+        current = subparsers.choices.get(token)
+        if current is None:
+            return None
+    return current
 def _test_report(config: dict) -> LocationReport:
     zone = ZoneInfo(str(config.get("timezone", "Asia/Ho_Chi_Minh")))
     now = datetime.now(zone)
@@ -206,7 +475,7 @@ def _print_status(config: dict, root: Path) -> None:
         provider_state = "Find My provider: selected but not integrated"
 
     webhook = config["webhook"]
-    print(f"Ping-relay {__version__}")
+    print(f"Ping-relay {__version__} · Status")
     print(f"Location provider: {provider_state}")
     for tracker in list_trackers(config, include_disabled=True):
         state = "enabled" if tracker["enabled"] else "disabled"
@@ -291,7 +560,23 @@ def _setup_login(root: Path) -> int:
     return 0
 
 
-def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser | None = None) -> int:
+    if args.command == "help":
+        root_parser = parser or _parser()
+        target = _parser_for_help(root_parser, args.command_path)
+        if target is None:
+            print("Unknown command: " + " ".join(args.command_path), file=sys.stderr)
+            print("Run 'ping-relay --help' to list available commands.", file=sys.stderr)
+            return 2
+        target.print_help()
+        return 0
+
+    args = _normalize_command(args)
+
+    if args.command == "version":
+        print(f"Ping-relay {__version__}")
+        return 0
+
     if args.command == "findmy-check":
         from .findmy_readiness import get_findmy_readiness
 
@@ -338,16 +623,17 @@ def _run(args: argparse.Namespace) -> int:
         print("Verification: passed (manifest and SHA-256 checksums)")
         return 0
 
-    config, root = load_config(args.config)
-    load_environment(root / ".env")
-
     if args.command == "generate-token":
         print(secrets.token_urlsafe(36))
         print("Copy this into PINGRELAY_API_TOKEN in .env. FTRACK_WEBHOOK_TOKEN remains accepted as a legacy fallback. Keep it secret and never commit it.")
         return 0
 
     if args.command == "setup-login":
-        return _setup_login(root)
+        config_root = args.config.expanduser().resolve().parent if args.config else PROJECT_ROOT
+        return _setup_login(config_root)
+
+    config, root = load_config(args.config)
+    load_environment(root / ".env")
 
     backup_settings = config.get("backup", {})
     backup_directory = resolve_backup_directory(root, backup_settings)
@@ -381,16 +667,13 @@ def _run(args: argparse.Namespace) -> int:
         print("This file is separate from the configured live bridge and cannot be emailed as a real location.")
         return 0
 
+    if args.command in {"check", "status"}:
+        _print_status(config, root)
+        if args.command == "check":
+            print("Configuration: valid")
+        return 0
+
     logger = setup_logging(config, root)
-
-    if args.command == "check":
-        _print_status(config, root)
-        print("Configuration: valid")
-        return 0
-
-    if args.command == "status":
-        _print_status(config, root)
-        return 0
 
     if args.command == "validate-location":
         path = (resolve_project_path(root, str(args.file)) if args.file
@@ -452,9 +735,13 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    args = _parser().parse_args()
+    parser = _parser()
+    args = parser.parse_args()
+    if args.command is None:
+        parser.print_help()
+        return 0
     try:
-        return _run(args)
+        return _run(args, parser=parser)
     except (BackupError, ConfigError, ValueError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
