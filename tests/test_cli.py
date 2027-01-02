@@ -118,6 +118,12 @@ class CliCommandStructureTests(unittest.TestCase):
         parsed = self.parse("location", "validate", "--config", "/tmp/pingrelay.json")
         self.assertEqual(parsed.config, Path("/tmp/pingrelay.json"))
 
+        parsed = self.parse("status", "--config", "/tmp/pingrelay.json")
+        self.assertEqual(parsed.config, Path("/tmp/pingrelay.json"))
+
+        parsed = self.parse("check", "--config", "/tmp/pingrelay.json")
+        self.assertEqual(parsed.config, Path("/tmp/pingrelay.json"))
+
     def test_legacy_commands_remain_accepted(self):
         cases = {
             ("check",): "check",
