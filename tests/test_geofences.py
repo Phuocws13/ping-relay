@@ -39,6 +39,27 @@ def circle(**overrides):
     return zone
 
 
+def corridor(**overrides):
+    zone = {
+        "id": "route",
+        "name": "Route",
+        "type": "corridor",
+        "tracker_id": "default",
+        "path": [
+            {"latitude": 10.0, "longitude": 106.0},
+            {"latitude": 10.0, "longitude": 106.02},
+        ],
+        "width_meters": 1000,
+        "enabled": True,
+        "notify_on_entry": True,
+        "notify_on_exit": True,
+        "email_enabled": False,
+        "dwell_enabled": False,
+    }
+    zone.update(overrides)
+    return zone
+
+
 def report(timestamp, latitude, longitude, **extra):
     return {
         "last_reported_at": timestamp,
@@ -122,6 +143,85 @@ class GeofenceTests(unittest.TestCase):
         for payload in (crossing, repeated, zero_area):
             with self.subTest(vertices=payload["vertices"]), self.assertRaises(GeofenceError):
                 validate_geofence(payload)
+
+    def test_corridor_validation_and_distance_to_route(self):
+        zone = validate_geofence(corridor())
+        self.assertTrue(geofence_contains(zone, 10.002, 106.01))
+        self.assertFalse(geofence_contains(zone, 10.02, 106.01))
+        for payload in (
+            corridor(width_meters=100),
+            corridor(width_meters=25000),
+            corridor(path=[{"lat": 10, "lng": 106}]),
+            corridor(path=[
+                {"lat": 10, "lng": 106},
+                {"lat": 10, "lng": 106},
+            ]),
+        ):
+            with self.subTest(payload=payload), self.assertRaises(GeofenceError):
+                validate_geofence(payload)
+
+    def test_dwell_reminder_requires_fresh_outside_reports_and_rearms_after_entry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(
+                radius_meters=100, dwell_enabled=True, dwell_minutes=15
+            ))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:00:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:10:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:16:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in dwell], ["dwell"])
+            self.assertEqual(dwell[0]["duration_minutes"], 16)
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:20:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            entry = evaluate_geofences(
+                path, zones, report("2027-01-01T00:30:00Z", 10.0, 106.0),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in entry], ["entry"])
+            exit_events = evaluate_geofences(
+                path, zones, report("2027-01-01T00:40:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in exit_events], ["exit"])
+            second_dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:56:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in second_dwell], ["dwell"])
+
+    def test_dwell_is_rebaselined_after_long_report_gap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(
+                dwell_enabled=True, dwell_minutes=15
+            ))]
+            now = datetime(2027, 1, 1, 4, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", *outside),
+                               "default", "Tracker", now=now)
+            events = evaluate_geofences(
+                path, zones, report("2027-01-01T03:00:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual(events, [])
+            next_report = evaluate_geofences(
+                path, zones, report("2027-01-01T03:10:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual(next_report, [])
 
     def test_circle_hysteresis_reduces_boundary_flapping(self):
         zone = validate_geofence(circle(radius_meters=100))
