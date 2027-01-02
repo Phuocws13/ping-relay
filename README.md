@@ -281,19 +281,23 @@ Until a verified Find My adapter is available, the configured `json_file` provid
 ```json
 {
   "device_name": "Apple Find My tracker (45297 / CM816)",
-  "latitude": 10.123456,
-  "longitude": 106.654321,
-  "last_reported_at": "2027-01-01T10:15:00+07:00",
+  "lat": 10.123456,
+  "lng": 106.654321,
+  "timestamp": "2027-01-01T10:15:00+07:00",
   "source": "Apple Find My network",
-  "accuracy_meters": 25,
-  "sample_count": 3,
-  "is_inaccurate": false,
-  "is_old": false,
-  "battery_status": 1
+  "accuracy": 25,
+  "sampleCount": 3,
+  "isInaccurate": false,
+  "isOld": false,
+  "locationFinished": true,
+  "battery": {
+    "level": null,
+    "status": 1
+  }
 }
 ```
 
-Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command. All quality fields are optional: `accuracy_meters` is the source's horizontal error estimate, `sample_count` is the number of sightings represented, `is_inaccurate` and `is_old` are source quality flags, and `battery_status` uses 0=unknown, 1=good, 2=medium, 3=low, 4=critical. Only provide values the upstream source actually reports; PingRelay does not invent a tag battery percentage or accuracy.
+Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command. The JSON bridge accepts both PingRelay's `latitude`/`longitude`/`last_reported_at` names and TagLogger-style `lat`/`lng`/`timestamp` names. It also normalizes optional `timestampMs` (authoritative when supplied), `endTimestampMs`, `accuracy`, `sampleCount`, `isInaccurate`, `isOld`, `locationFinished`, and `battery.status`. Horizontal accuracy is an error radius in metres; the sample count represents grouped sightings; battery status uses 0=unknown, 1=good, 2=medium, 3=low, 4=critical. All metadata is optional and should only be supplied when the upstream source provides it. TagLogger-style field compatibility is format support only: PingRelay does not connect to the hosted TagLogger API or require a TagLogger account.
 
 Generate a separate test file without touching the configured live bridge:
 
