@@ -66,6 +66,7 @@ class GeofenceTests(unittest.TestCase):
             circle(radius_meters=float("inf")),
             circle(enabled="true"),
             circle(type="corridor"),
+            circle(type=["circle"]),
             circle(tracker_id="../other"),
         ):
             with self.subTest(payload=payload), self.assertRaises(GeofenceError):
