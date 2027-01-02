@@ -73,6 +73,32 @@ class CoreTests(unittest.TestCase):
             self.assertAlmostEqual(report.latitude, 10.1)
             self.assertEqual(refreshed.last_reported_at, report.last_reported_at)
 
+    def test_taglogger_location_point_shape_is_normalized(self):
+        report = LocationReport.from_mapping({
+            "device_name": "Tracker",
+            "lat": 10.1234,
+            "lng": 106.5432,
+            "timestamp": "2027-01-01T03:15:00Z",
+            "timestampMs": 1798773300000,
+            "endTimestampMs": 1798773600000,
+            "accuracy": 25,
+            "sampleCount": 3,
+            "isInaccurate": False,
+            "isOld": False,
+            "locationFinished": True,
+            "battery": {"level": None, "status": 1},
+        }, "Fallback")
+        self.assertAlmostEqual(report.latitude, 10.1234)
+        self.assertAlmostEqual(report.longitude, 106.5432)
+        self.assertEqual(report.last_reported_at.isoformat(), "2027-01-01T03:15:00+00:00")
+        self.assertEqual(report.end_timestamp.isoformat(), "2027-01-01T03:20:00+00:00")
+        self.assertEqual(report.accuracy_meters, 25.0)
+        self.assertEqual(report.sample_count, 3)
+        self.assertFalse(report.is_inaccurate)
+        self.assertFalse(report.is_old)
+        self.assertTrue(report.location_finished)
+        self.assertEqual(report.battery_status, 1)
+
     def test_location_report_rejects_invalid_quality_metadata(self):
         base = {"latitude": 10.0, "longitude": 106.0,
                 "last_reported_at": "2027-01-01T10:00:00+07:00"}
@@ -132,6 +158,7 @@ class CoreTests(unittest.TestCase):
                 "last_reported_at": "2027-01-01T10:00:00+07:00",
                 "source": "SIMULATED", "is_test": True,
                 "accuracy_meters": 18.5, "sample_count": 3, "battery_status": 3,
+                "end_timestamp": "2027-01-01T10:05:00+07:00", "location_finished": True,
             })
             self.assertTrue(report.is_test)
             self.assertAlmostEqual(report.accuracy_meters, 18.5)
@@ -142,6 +169,8 @@ class CoreTests(unittest.TestCase):
             self.assertAlmostEqual(loaded.accuracy_meters, 18.5)
             self.assertEqual(loaded.sample_count, 3)
             self.assertEqual(loaded.battery_status, 3)
+            self.assertEqual(loaded.end_timestamp.isoformat(), "2027-01-01T10:05:00+07:00")
+            self.assertTrue(loaded.location_finished)
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_location_history_deduplicates_and_expires(self):
