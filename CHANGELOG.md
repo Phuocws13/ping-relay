@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.0] - 2027-01-02
+
+- Refreshed the dashboard into a clearer map-first workspace inspired by Google Maps, TagLogger, and Airpinpoint: compact four-way navigation, stronger tracker/report cards, and refined map/search controls.
+- Improved desktop, tablet, and mobile spacing while preserving the existing details drawer, light/dark themes, keyboard focus, and reduced-motion behavior.
+- Presentation-only update: no tracker integration, location polling, map provider, history, geofence, notification, authentication, or data-retention behavior changed.
+
+
 ## [1.21.0] - 2027-01-02
 
 - Rebranded the active project and dashboard as Ping-relay; the browser tab title now includes the Pi hostname.
