@@ -680,7 +680,14 @@ def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> Email
     zone_name = str(event.get("geofence_name", "Geofence"))
     tracker_name = str(event.get("tracker_name", "Tracker"))
     event_type = event.get("event")
-    action = "entered" if event_type == "entry" else "exited" if event_type == "exit" else "is still outside"
+    if event.get("geofence_type") == "corridor":
+        action = (
+            "back on the route" if event_type == "entry"
+            else "left the route" if event_type == "exit"
+            else "is still off the route"
+        )
+    else:
+        action = "entered" if event_type == "entry" else "exited" if event_type == "exit" else "is still outside"
     subject = f"PingRelay Geofence: {tracker_name} {action} {zone_name}"
     if "\r" in subject or "\n" in subject:
         raise GeofenceError("Geofence email subject contains an invalid line break")
@@ -715,4 +722,6 @@ def deliver_geofence_alert(event: dict[str, Any], zone: dict[str, Any],
         return
     if event.get("event") == "dwell" and not zone.get("dwell_enabled", False):
         return
-    send_message(build_geofence_email(event, config), config, logger)
+    email_event = dict(event)
+    email_event["geofence_type"] = zone.get("type")
+    send_message(build_geofence_email(email_event, config), config, logger)
