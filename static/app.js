@@ -1144,6 +1144,40 @@
     });
   }
 
+  function focusGeofenceOnMap(zoneId) {
+    const zone = loadedGeofences.find((item) => item.id === zoneId);
+    const layer = geofenceLayers.get(zoneId);
+    if (!map || !zone || !layer || typeof layer.getBounds !== "function") {
+      showToast("This zone is not available on the map yet. Refresh geofences and try again.", "error");
+      return;
+    }
+    const bounds = layer.getBounds();
+    if (!bounds || !bounds.isValid()) {
+      showToast("This zone does not have valid map boundaries.", "error");
+      return;
+    }
+
+    const focus = () => {
+      if (!map || geofenceLayers.get(zoneId) !== layer) return;
+      map.flyToBounds(bounds.pad(0.18), {
+        padding: [40, 40],
+        maxZoom: 16,
+        duration: 0.75
+      });
+      window.setTimeout(() => {
+        if (map && geofenceLayers.get(zoneId) === layer) layer.openPopup();
+      }, 850);
+    };
+
+    // On narrow screens the navigation drawer covers the map, so close it first.
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      setDrawerOpen(false, false);
+      window.setTimeout(focus, 320);
+    } else {
+      focus();
+    }
+  }
+
   function renderGeofenceMap() {
     if (!map || !window.L) return;
     for (const layer of geofenceLayers.values()) map.removeLayer(layer);
@@ -1451,6 +1485,7 @@
         + (visitRows ? '<div class="geofence-recent-visits">' + visitRows + '</div>' : '')
         + (eventRows ? '<div class="geofence-recent-events">' + eventRows + '</div>' : '')
         + '<div class="geofence-card-actions">'
+        + '<button type="button" data-geofence-view="' + escapeHtml(zone.id) + '">View on map</button>'
         + '<button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
         + '</article>';
@@ -1964,9 +1999,12 @@
     }
   });
   $("geofenceList").addEventListener("click", (event) => {
+    const view = event.target.closest("[data-geofence-view]");
     const edit = event.target.closest("[data-geofence-edit]");
     const remove = event.target.closest("[data-geofence-delete]");
-    if (edit) {
+    if (view) {
+      focusGeofenceOnMap(view.dataset.geofenceView);
+    } else if (edit) {
       const zone = loadedGeofences.find((item) => item.id === edit.dataset.geofenceEdit);
       if (zone) openGeofenceEditor(zone);
     } else if (remove) {

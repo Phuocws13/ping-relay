@@ -691,6 +691,12 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_geofence_dashboard_ui_and_background_worker_are_wired(self):
         self.assertIn('id="geofenceSection"', self.html)
+        self.assertIn("function focusGeofenceOnMap(zoneId)", self.javascript)
+        self.assertIn('data-geofence-view="', self.javascript)
+        self.assertIn('event.target.closest("[data-geofence-view]")', self.javascript)
+        self.assertIn("map.flyToBounds(bounds.pad(0.18)", self.javascript)
+        self.assertIn("layer.openPopup()", self.javascript)
+        self.assertIn('setDrawerOpen(false, false)', self.javascript)
         self.assertIn('id="geofenceOverlay"', self.html)
         self.assertIn('id="geofenceEmailInput"', self.html)
         self.assertIn('api(geofenceRequestUrl())', self.javascript)
