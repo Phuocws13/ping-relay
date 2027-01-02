@@ -1,0 +1,541 @@
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import tempfile
+import uuid
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Any
+
+from .email_service import send_message
+
+_EARTH_RADIUS_METERS = 6_371_008.8
+_MAX_GEOFENCES = 100
+_MAX_GEOFENCE_EVENTS = 5000
+_MAX_VISITS = 5000
+_EVENT_RETENTION_DAYS = 30
+_DEFAULT_MAX_REPORT_GAP_MINUTES = 120
+_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+
+
+class GeofenceError(ValueError):
+    """A geofence definition or persistent state is invalid."""
+
+
+def geofences_path(root: Path) -> Path:
+    return root / "data" / "geofences.json"
+
+
+def geofence_state_path(root: Path) -> Path:
+    return root / "data" / "geofence_state.json"
+
+
+def _aware_time(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def _coordinate(value: Any, label: str, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GeofenceError(f"{label} must be a number")
+    result = float(value)
+    if not math.isfinite(result) or not minimum <= result <= maximum:
+        raise GeofenceError(f"{label} must be between {minimum:g} and {maximum:g}")
+    return result
+
+
+def _point(value: Any, label: str) -> dict[str, float]:
+    if not isinstance(value, dict):
+        raise GeofenceError(f"{label} must be an object")
+    latitude = value.get("latitude", value.get("lat"))
+    longitude = value.get("longitude", value.get("lng"))
+    return {
+        "latitude": _coordinate(latitude, f"{label}.latitude", -90, 90),
+        "longitude": _coordinate(longitude, f"{label}.longitude", -180, 180),
+    }
+
+
+def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
+    """Validate a private circle or polygon boundary and its alert preferences."""
+    if not isinstance(payload, dict):
+        raise GeofenceError("Geofence must be a JSON object")
+    name = payload.get("name")
+    if not isinstance(name, str):
+        raise GeofenceError("Geofence name must be text")
+    name = name.strip()
+    if not 1 <= len(name) <= 60 or any(ord(char) < 32 for char in name):
+        raise GeofenceError("Geofence name must contain 1–60 printable characters")
+
+    raw_id = existing_id or payload.get("id") or uuid.uuid4().hex[:12]
+    if not isinstance(raw_id, str) or not _ID_PATTERN.fullmatch(raw_id):
+        raise GeofenceError("Geofence ID must use up to 32 lowercase letters, numbers, hyphens, or underscores")
+
+    tracker_id = payload.get("tracker_id", "default")
+    if not isinstance(tracker_id, str) or not _ID_PATTERN.fullmatch(tracker_id):
+        raise GeofenceError("tracker_id must be a valid tracker ID")
+
+    shape = payload.get("type", "circle")
+    if shape not in {"circle", "polygon"}:
+        raise GeofenceError("Geofence type must be circle or polygon")
+
+    normalized: dict[str, Any] = {
+        "id": raw_id,
+        "name": name,
+        "type": shape,
+        "tracker_id": tracker_id,
+        "enabled": payload.get("enabled", True),
+        "notify_on_entry": payload.get("notify_on_entry", True),
+        "notify_on_exit": payload.get("notify_on_exit", True),
+        "email_enabled": payload.get("email_enabled", False),
+        "created_at": payload.get("created_at") or datetime.now(timezone.utc).isoformat(),
+        "updated_at": payload.get("updated_at") or datetime.now(timezone.utc).isoformat(),
+    }
+    for key in ("enabled", "notify_on_entry", "notify_on_exit", "email_enabled"):
+        if not isinstance(normalized[key], bool):
+            raise GeofenceError(f"{key} must be true or false")
+
+    if shape == "circle":
+        normalized["center"] = _point(payload.get("center"), "center")
+        normalized["radius_meters"] = _coordinate(payload.get("radius_meters"), "radius_meters", 10, 100000)
+    else:
+        vertices = payload.get("vertices")
+        if not isinstance(vertices, list) or not 3 <= len(vertices) <= 500:
+            raise GeofenceError("A polygon needs between 3 and 500 vertices")
+        points = [_point(value, f"vertices[{index}]") for index, value in enumerate(vertices)]
+        distinct = {(point["latitude"], point["longitude"]) for point in points}
+        if len(distinct) < 3:
+            raise GeofenceError("A polygon needs at least three distinct vertices")
+        longitude_values = [point["longitude"] for point in points]
+        if max(longitude_values) - min(longitude_values) >= 180:
+            raise GeofenceError("Polygon longitude span must be less than 180 degrees")
+        normalized["vertices"] = points
+    return normalized
+
+
+def _read_document(path: Path, default: dict[str, Any]) -> dict[str, Any]:
+    if path.is_symlink():
+        raise GeofenceError("Geofence storage file must not be a symbolic link")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return json.loads(json.dumps(default))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise GeofenceError("Could not read private geofence storage") from exc
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise GeofenceError("Private geofence storage contains invalid JSON") from exc
+    if not isinstance(value, dict):
+        raise GeofenceError("Private geofence storage must contain a JSON object")
+    return value
+
+
+def _atomic_write(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if path.is_symlink():
+        raise GeofenceError("Geofence storage file must not be a symbolic link")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=path.name + ".", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, ensure_ascii=False, indent=2, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def load_geofences(path: Path) -> list[dict[str, Any]]:
+    document = _read_document(path, {"schema": 1, "geofences": []})
+    items = document.get("geofences", [])
+    if not isinstance(items, list) or len(items) > _MAX_GEOFENCES:
+        raise GeofenceError("Stored geofence list is invalid or exceeds 100 zones")
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in items:
+        zone = validate_geofence(item, str(item.get("id", "")) if isinstance(item, dict) else None)
+        if zone["id"] in seen:
+            raise GeofenceError("Stored geofence IDs must be unique")
+        seen.add(zone["id"])
+        result.append(zone)
+    return result
+
+
+def save_geofences(path: Path, zones: list[dict[str, Any]]) -> None:
+    if not isinstance(zones, list) or len(zones) > _MAX_GEOFENCES:
+        raise GeofenceError("A maximum of 100 geofences is supported")
+    normalized = [validate_geofence(zone, zone.get("id")) for zone in zones]
+    ids = [zone["id"] for zone in normalized]
+    if len(set(ids)) != len(ids):
+        raise GeofenceError("Geofence IDs must be unique")
+    _atomic_write(path, {"schema": 1, "geofences": normalized})
+
+
+def haversine_meters(lat_a: float, lon_a: float, lat_b: float, lon_b: float) -> float:
+    phi_a, phi_b = math.radians(lat_a), math.radians(lat_b)
+    delta_phi = math.radians(lat_b - lat_a)
+    delta_lambda = math.radians(lon_b - lon_a)
+    value = math.sin(delta_phi / 2) ** 2 + math.cos(phi_a) * math.cos(phi_b) * math.sin(delta_lambda / 2) ** 2
+    return 2 * _EARTH_RADIUS_METERS * math.asin(math.sqrt(min(1.0, max(0.0, value))))
+
+
+def _inside_polygon(latitude: float, longitude: float, vertices: list[dict[str, float]]) -> bool:
+    inside = False
+    previous = vertices[-1]
+    for current in vertices:
+        y1, x1 = previous["latitude"], previous["longitude"]
+        y2, x2 = current["latitude"], current["longitude"]
+        if (y1 > latitude) != (y2 > latitude):
+            intersection = (x2 - x1) * (latitude - y1) / (y2 - y1) + x1
+            if longitude < intersection:
+                inside = not inside
+        previous = current
+    return inside
+
+
+def geofence_contains(zone: dict[str, Any], latitude: float, longitude: float,
+                      was_inside: bool | None = None) -> bool:
+    if zone["type"] == "polygon":
+        return _inside_polygon(latitude, longitude, zone["vertices"])
+    center = zone["center"]
+    distance = haversine_meters(
+        latitude, longitude, center["latitude"], center["longitude"]
+    )
+    radius = float(zone["radius_meters"])
+    # Hysteresis reduces repeated enter/exit alerts caused by crowdsourced
+    # location jitter around a boundary.
+    margin = min(50.0, radius * 0.2)
+    threshold = radius + margin if was_inside else max(0.0, radius - margin)
+    return distance <= threshold
+
+
+def _duration_minutes(start: datetime, end: datetime) -> int:
+    return max(0, int((end - start).total_seconds() // 60))
+
+
+def evaluate_geofences(
+    state_path: Path,
+    zones: list[dict[str, Any]],
+    report: dict[str, Any],
+    tracker_id: str,
+    tracker_name: str,
+    *,
+    max_report_age_minutes: int = 360,
+    max_gap_minutes: int = _DEFAULT_MAX_REPORT_GAP_MINUTES,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Apply one new, recent report to the local zone state and return transitions.
+
+    A first observation establishes a baseline and does not create a false
+    arrival/departure alert. Gaps longer than the configured observation window
+    also re-baseline instead of guessing what happened between sightings.
+    """
+    timestamp = _aware_time(report.get("last_reported_at"))
+    if report.get("is_test") is True or timestamp is None:
+        return []
+    if report.get("is_inaccurate") is True or report.get("is_old") is True:
+        return []
+    accuracy = report.get("accuracy_meters")
+    if isinstance(accuracy, (int, float)) and not isinstance(accuracy, bool) and accuracy > 500:
+        return []
+    if isinstance(max_report_age_minutes, bool) or not isinstance(max_report_age_minutes, int) or max_report_age_minutes < 1:
+        raise GeofenceError("max_report_age_minutes must be a positive integer")
+    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    age_minutes = (current - timestamp).total_seconds() / 60
+    if age_minutes < -5 or age_minutes > max_report_age_minutes:
+        return []
+
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states")
+    events = document.get("events")
+    visits = document.get("visits")
+    if not isinstance(states, dict) or not isinstance(events, list) or not isinstance(visits, list):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+
+    created: list[dict[str, Any]] = []
+    for zone in zones:
+        if not zone.get("enabled", True) or zone.get("tracker_id") != tracker_id:
+            continue
+        key = tracker_id + "::" + zone["id"]
+        prior = states.get(key)
+        was_inside = prior.get("inside") if isinstance(prior, dict) else None
+        prior_time = _aware_time(prior.get("last_reported_at")) if isinstance(prior, dict) else None
+        if prior_time is not None and timestamp <= prior_time:
+            continue
+
+        latitude = float(report["latitude"])
+        longitude = float(report["longitude"])
+        is_inside = geofence_contains(zone, latitude, longitude, was_inside)
+        gap_minutes = (timestamp - prior_time).total_seconds() / 60 if prior_time else None
+        baseline = prior is None or (gap_minutes is not None and gap_minutes > max_gap_minutes)
+        if baseline:
+            if prior is not None:
+                for visit in reversed(visits):
+                    if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
+                            and visit.get("exit_at") is None):
+                        visit["status"] = "interrupted"
+                        visit["observed_until"] = prior_time.isoformat() if prior_time else None
+                        visit_start = _aware_time(visit.get("entry_at"))
+                        if visit_start is not None and prior_time is not None:
+                            visit["duration_minutes"] = _duration_minutes(visit_start, prior_time)
+                        break
+            if is_inside:
+                visits.append({
+                    "id": uuid.uuid4().hex,
+                    "tracker_id": tracker_id,
+                    "tracker_name": tracker_name,
+                    "geofence_id": zone["id"],
+                    "geofence_name": zone["name"],
+                    "entry_at": timestamp.isoformat(),
+                    "exit_at": None,
+                    "duration_minutes": None,
+                    "status": "inside",
+                    "estimated_start": True,
+                    "last_observed_at": timestamp.isoformat(),
+                })
+            states[key] = {
+                "inside": is_inside,
+                "last_reported_at": timestamp.isoformat(),
+                "visit_started_at": timestamp.isoformat() if is_inside else None,
+            }
+            continue
+
+        if is_inside != bool(was_inside):
+            event_type = "entry" if is_inside else "exit"
+            event = {
+                "id": uuid.uuid4().hex,
+                "event": event_type,
+                "tracker_id": tracker_id,
+                "tracker_name": tracker_name,
+                "geofence_id": zone["id"],
+                "geofence_name": zone["name"],
+                "timestamp": timestamp.isoformat(),
+                "duration_minutes": None,
+            }
+            if is_inside:
+                visit = {
+                    "id": uuid.uuid4().hex,
+                    "tracker_id": tracker_id,
+                    "tracker_name": tracker_name,
+                    "geofence_id": zone["id"],
+                    "geofence_name": zone["name"],
+                    "entry_at": timestamp.isoformat(),
+                    "exit_at": None,
+                    "duration_minutes": None,
+                    "status": "inside",
+                    "estimated_start": False,
+                    "last_observed_at": timestamp.isoformat(),
+                }
+                visits.append(visit)
+                states[key]["visit_started_at"] = timestamp.isoformat()
+            else:
+                visit_start = _aware_time(prior.get("visit_started_at")) if isinstance(prior, dict) else None
+                if visit_start is not None:
+                    duration = _duration_minutes(visit_start, timestamp)
+                    event["duration_minutes"] = duration
+                    for visit in reversed(visits):
+                        if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
+                                and visit.get("exit_at") is None):
+                            visit["exit_at"] = timestamp.isoformat()
+                            visit["last_observed_at"] = timestamp.isoformat()
+                            visit["duration_minutes"] = duration
+                            visit["status"] = "completed"
+                            event["estimated_start"] = bool(visit.get("estimated_start"))
+                            break
+                states[key]["visit_started_at"] = None
+            events.append(event)
+            created.append(event)
+
+        states[key]["inside"] = is_inside
+        states[key]["last_reported_at"] = timestamp.isoformat()
+        if is_inside:
+            for visit in reversed(visits):
+                if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
+                        and visit.get("exit_at") is None and visit.get("status") == "inside"):
+                    visit["last_observed_at"] = timestamp.isoformat()
+                    break
+
+    cutoff = current - timedelta(days=_EVENT_RETENTION_DAYS)
+    document["events"] = [
+        event for event in events
+        if _aware_time(event.get("timestamp")) is not None
+        and _aware_time(event.get("timestamp")) >= cutoff
+    ][-_MAX_GEOFENCE_EVENTS:]
+    document["visits"] = [
+        visit for visit in visits
+        if _aware_time(visit.get("entry_at")) is not None
+        and (_aware_time(visit.get("entry_at")) >= cutoff or visit.get("exit_at") is None)
+    ][-_MAX_VISITS:]
+    _atomic_write(state_path, document)
+    return created
+
+
+def geofence_state_summary(state_path: Path, zones: list[dict[str, Any]],
+                           tracker_id: str) -> dict[str, dict[str, Any]]:
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    result: dict[str, dict[str, Any]] = {}
+    if not isinstance(states, dict):
+        return result
+    for zone in zones:
+        if zone.get("tracker_id") != tracker_id:
+            continue
+        state = states.get(tracker_id + "::" + zone["id"])
+        if isinstance(state, dict):
+            result[zone["id"]] = {
+                "inside": bool(state.get("inside")),
+                "last_reported_at": state.get("last_reported_at"),
+                "visit_started_at": state.get("visit_started_at"),
+            }
+    return result
+
+
+def geofence_visits(state_path: Path, tracker_id: str, geofence_id: str | None = None,
+                    start_time: datetime | None = None, end_time: datetime | None = None) -> list[dict[str, Any]]:
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    visits = document.get("visits", [])
+    if not isinstance(visits, list):
+        raise GeofenceError("Stored geofence visits have an invalid structure")
+    start = start_time.astimezone(timezone.utc) if start_time else None
+    end = end_time.astimezone(timezone.utc) if end_time else None
+    result: list[dict[str, Any]] = []
+    for visit in visits:
+        if not isinstance(visit, dict) or visit.get("tracker_id") != tracker_id:
+            continue
+        if geofence_id and visit.get("geofence_id") != geofence_id:
+            continue
+        entered = _aware_time(visit.get("entry_at"))
+        exited = _aware_time(visit.get("exit_at"))
+        observed_until = _aware_time(visit.get("observed_until"))
+        last_observed = _aware_time(visit.get("last_observed_at")) or entered
+        effective_end = exited or observed_until or last_observed
+        if entered is None or (start and effective_end < start) or (end and entered >= end):
+            continue
+        item = dict(visit)
+        if exited is None:
+            if item.get("status") == "interrupted":
+                item["duration_minutes"] = (
+                    _duration_minutes(entered, observed_until)
+                    if observed_until is not None else int(item.get("duration_minutes") or 0)
+                )
+            else:
+                # Show the span between sightings, not wall-clock time since the
+                # last report. A quiet/stale tracker must not accrue visit duration.
+                item["duration_minutes"] = _duration_minutes(entered, last_observed)
+                item["status"] = "last_seen_inside"
+        result.append(item)
+    result.sort(key=lambda item: item["entry_at"], reverse=True)
+    return result
+
+
+def recent_geofence_events(state_path: Path, tracker_id: str,
+                           geofence_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    events = document.get("events", [])
+    if not isinstance(events, list):
+        raise GeofenceError("Stored geofence events have an invalid structure")
+    selected = [
+        dict(event) for event in events
+        if isinstance(event, dict) and event.get("tracker_id") == tracker_id
+        and (geofence_id is None or event.get("geofence_id") == geofence_id)
+    ]
+    selected.sort(key=lambda item: str(item.get("timestamp", "")), reverse=True)
+    return selected[:max(1, min(200, limit))]
+
+
+def reset_geofence_monitoring_state(state_path: Path, geofence_id: str) -> None:
+    """Reset current state after a boundary/enable change while retaining completed visit records."""
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    if not isinstance(states, dict):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+    last_times = {
+        key.split("::", 1)[0]: _aware_time(value.get("last_reported_at"))
+        for key, value in states.items()
+        if key.endswith("::" + geofence_id) and isinstance(value, dict)
+    }
+    for key in list(states):
+        if key.endswith("::" + geofence_id):
+            states.pop(key, None)
+    visits = document.get("visits", [])
+    if isinstance(visits, list):
+        for visit in visits:
+            if visit.get("geofence_id") == geofence_id and visit.get("exit_at") is None:
+                visit["status"] = "interrupted"
+                prior_time = last_times.get(str(visit.get("tracker_id")))
+                visit["observed_until"] = prior_time.isoformat() if prior_time else visit.get("last_observed_at")
+                visit_start = _aware_time(visit.get("entry_at"))
+                observed_until = prior_time or _aware_time(visit.get("last_observed_at"))
+                if visit_start is not None and observed_until is not None:
+                    visit["duration_minutes"] = _duration_minutes(visit_start, observed_until)
+    _atomic_write(state_path, document)
+
+
+def remove_geofence_state(state_path: Path, geofence_id: str) -> None:
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    if not isinstance(states, dict):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+    for key in list(states):
+        if key.endswith("::" + geofence_id):
+            states.pop(key, None)
+    for field in ("events", "visits"):
+        items = document.get(field, [])
+        if isinstance(items, list):
+            document[field] = [item for item in items if item.get("geofence_id") != geofence_id]
+    _atomic_write(state_path, document)
+
+
+def build_geofence_email(event: dict[str, Any], config: dict[str, Any]) -> EmailMessage:
+    email_config = config["email"]
+    zone_name = str(event.get("geofence_name", "Geofence"))
+    tracker_name = str(event.get("tracker_name", "Tracker"))
+    action = "entered" if event.get("event") == "entry" else "exited"
+    subject = f"PingRelay Geofence: {tracker_name} {action} {zone_name}"
+    if "\r" in subject or "\n" in subject:
+        raise GeofenceError("Geofence email subject contains an invalid line break")
+    message = EmailMessage()
+    message["From"] = str(email_config["sender"]).strip()
+    message["To"] = ", ".join(str(item).strip() for item in email_config["recipients"])
+    message["Subject"] = subject[:180]
+    message["Date"] = datetime.now().astimezone().strftime("%a, %d %b %Y %H:%M:%S %z")
+    duration = event.get("duration_minutes")
+    details = f"Visit duration: {duration} minute(s)." if duration is not None else "Visit duration will be available after an exit report."
+    message.set_content(
+        f"{tracker_name} {action} the geofence '{zone_name}'.\n"
+        f"Reported at: {event.get('timestamp', 'Unknown time')}\n"
+        f"{details}\n\n"
+        "This alert is based on the latest location report. Crowdsourced location updates may be delayed."
+    )
+    return message
+
+
+def deliver_geofence_alert(event: dict[str, Any], zone: dict[str, Any],
+                           config: dict[str, Any], logger: Any) -> None:
+    if not zone.get("email_enabled", False):
+        return
+    if event.get("event") == "entry" and not zone.get("notify_on_entry", True):
+        return
+    if event.get("event") == "exit" and not zone.get("notify_on_exit", True):
+        return
+    send_message(build_geofence_email(event, config), config, logger)
