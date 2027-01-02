@@ -711,8 +711,10 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('path: geofenceDraftVertices', self.javascript)
         self.assertIn('dwell_enabled: dwellEnabled', self.javascript)
         self.assertIn('function updateGeofenceDwellFields()', self.javascript)
-        self.assertIn('zone["type"] == "corridor"', (Path(__file__).resolve().parents[1] / "ping_relay" / "geofences.py").read_text(encoding="utf-8"))
-        self.assertIn('event["event"] == "dwell"', self.server)
+        geofence_module = (Path(__file__).resolve().parents[1] / "ping_relay" / "geofences.py").read_text(encoding="utf-8")
+        self.assertIn('zone["type"] == "corridor"', geofence_module)
+        self.assertIn('"event": "dwell"', geofence_module)
+        self.assertIn("remains outside", self.server)
         self.assertIn("Temporary map pin placed", self.javascript)
         self.assertIn("reset_geofence_dwell_tracking_state", self.server)
 
