@@ -2,7 +2,7 @@
 
 **Your location. Your map. Your notifications.**
 
-Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
+Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface. Made with ChatGPT.
 
 > **Current version: 1.27.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. Direct Apple Find My retrieval for the selected 45297 / CM816 accessory is **not implemented or verified**; the active location input remains the local JSON bridge.
 
