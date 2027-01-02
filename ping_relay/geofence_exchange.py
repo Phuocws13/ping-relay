@@ -110,7 +110,7 @@ def export_geofence_events_csv(events: list[dict[str, Any]]) -> str:
     return output.getvalue()
 
 
-def _boolean(value: str | None, field: str, default: bool) -> bool
+def _boolean(value: str | None, field: str, default: bool) -> bool:
     if value is None or not value.strip():
         return default
     normalized = value.strip().lower()
