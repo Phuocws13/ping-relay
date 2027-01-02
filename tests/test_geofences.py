@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from ping_relay.geofences import (
+    GeofenceError,
+    evaluate_geofences,
+    geofence_contains,
+    geofence_state_summary,
+    geofence_visits,
+    load_geofences,
+    remove_geofence_state,
+    save_geofences,
+    validate_geofence,
+)
+
+
+def circle(**overrides):
+    zone = {
+        "id": "home",
+        "name": "Home",
+        "type": "circle",
+        "tracker_id": "default",
+        "center": {"latitude": 10.0, "longitude": 106.0},
+        "radius_meters": 300,
+        "enabled": True,
+        "notify_on_entry": True,
+        "notify_on_exit": True,
+        "email_enabled": False,
+    }
+    zone.update(overrides)
+    return zone
+
+
+def report(timestamp, latitude, longitude, **extra):
+    return {
+        "last_reported_at": timestamp,
+        "latitude": latitude,
+        "longitude": longitude,
+        **extra,
+    }
+
+
+class GeofenceTests(unittest.TestCase):
+    def test_circle_geofence_validates_and_round_trips_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "geofences.json"
+            save_geofences(path, [circle()])
+            loaded = load_geofences(path)
+            self.assertEqual(loaded[0]["name"], "Home")
+            self.assertEqual(loaded[0]["radius_meters"], 300.0)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertTrue((path.parent.stat().st_mode & 0o777) & 0o700)
+
+    def test_validation_rejects_bad_name_radius_shape_and_flags(self):
+        for payload in (
+            circle(name=""),
+            circle(radius_meters=0),
+            circle(radius_meters=float("inf")),
+            circle(enabled="true"),
+            circle(type="corridor"),
+            circle(tracker_id="../other"),
+        ):
+            with self.subTest(payload=payload), self.assertRaises(GeofenceError):
+                validate_geofence(payload)
+
+    def test_polygon_validation_and_point_in_polygon(self):
+        zone = validate_geofence({
+            "id": "yard",
+            "name": "Yard",
+            "type": "polygon",
+            "tracker_id": "default",
+            "vertices": [
+                {"lat": 9.99, "lng": 105.99},
+                {"lat": 9.99, "lng": 106.01},
+                {"lat": 10.01, "lng": 106.01},
+                {"lat": 10.01, "lng": 105.99},
+            ],
+        })
+        self.assertTrue(geofence_contains(zone, 10.0, 106.0))
+        self.assertFalse(geofence_contains(zone, 10.1, 106.1))
+        with self.assertRaises(GeofenceError):
+            validate_geofence({"name": "Bad", "type": "polygon", "vertices": [{"lat": 1, "lng": 1}]})
+
+    def test_circle_hysteresis_reduces_boundary_flapping(self):
+        zone = validate_geofence(circle(radius_meters=100))
+        # 90 metres is within the entry threshold (80m), so this remains outside.
+        self.assertFalse(geofence_contains(zone, 10.00081, 106.0, False))
+        # Once inside, a fix slightly outside the nominal radius remains inside until 120m.
+        self.assertTrue(geofence_contains(zone, 10.00105, 106.0, True))
+
+    def test_first_report_establishes_baseline_without_false_entry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle())]
+            result = evaluate_geofences(
+                path, zones, report("2027-01-01T00:00:00Z", 10.0, 106.0),
+                "default", "Tracker", now=datetime(2027, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(result, [])
+            self.assertTrue(geofence_state_summary(path, zones, "default")["home"]["inside"])
+            visits = geofence_visits(path, "default")
+            self.assertEqual(len(visits), 1)
+            self.assertTrue(visits[0]["estimated_start"])
+
+    def test_entry_exit_transitions_create_visit_duration_and_events_once(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(radius_meters=100))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            first = report("2027-01-01T00:00:00Z", 10.01, 106.01)
+            inside = report("2027-01-01T00:10:00Z", 10.0, 106.0)
+            outside = report("2027-01-01T00:45:00Z", 10.01, 106.01)
+            self.assertEqual(evaluate_geofences(path, zones, first, "default", "Tracker", now=now), [])
+            entry = evaluate_geofences(path, zones, inside, "default", "Tracker", now=now)
+            self.assertEqual([item["event"] for item in entry], ["entry"])
+            self.assertEqual(evaluate_geofences(path, zones, inside, "default", "Tracker", now=now), [])
+            exit_events = evaluate_geofences(path, zones, outside, "default", "Tracker", now=now)
+            self.assertEqual([item["event"] for item in exit_events], ["exit"])
+            self.assertEqual(exit_events[0]["duration_minutes"], 35)
+            visits = geofence_visits(path, "default")
+            self.assertEqual(len(visits), 1)
+            self.assertEqual(visits[0]["status"], "completed")
+            self.assertEqual(visits[0]["duration_minutes"], 35)
+            self.assertEqual(len(json.loads(path.read_text())["events"]), 2)
+
+    def test_old_test_inaccurate_and_stale_reports_do_not_change_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle())]
+            now = datetime(2027, 1, 1, 1, tzinfo=timezone.utc)
+            first = report("2027-01-01T00:00:00Z", 10.0, 106.0)
+            self.assertEqual(evaluate_geofences(path, zones, first, "default", "Tracker", now=now), [])
+            for invalid in (
+                report("2027-01-01T00:01:00Z", 10.0, 106.0, is_test=True),
+                report("2027-01-01T00:02:00Z", 10.0, 106.0, is_inaccurate=True),
+                report("2027-01-01T00:03:00Z", 10.0, 106.0, is_old=True),
+                report("2027-01-01T00:04:00Z", 10.0, 106.0, accuracy_meters=800),
+            ):
+                self.assertEqual(evaluate_geofences(path, zones, invalid, "default", "Tracker", now=now), [])
+            summary = geofence_state_summary(path, zones, "default")
+            self.assertEqual(summary["home"]["last_reported_at"], "2027-01-01T00:00:00+00:00")
+
+    def test_long_report_gap_rebaselines_without_fabricating_exit_or_entry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle())]
+            now = datetime(2027, 1, 1, 5, tzinfo=timezone.utc)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", 10.0, 106.0), "default", "Tracker", now=now)
+            events = evaluate_geofences(path, zones, report("2027-01-01T03:00:00Z", 10.1, 106.1), "default", "Tracker", now=now)
+            self.assertEqual(events, [])
+            self.assertFalse(geofence_state_summary(path, zones, "default")["home"]["inside"])
+
+    def test_zone_removal_clears_only_matching_zone_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle()), validate_geofence(circle(id="work", name="Work"))]
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", 10.0, 106.0), "default", "Tracker",
+                               now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+            remove_geofence_state(path, "home")
+            summary = geofence_state_summary(path, zones, "default")
+            self.assertNotIn("home", summary)
+            self.assertIn("work", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()
