@@ -8,6 +8,8 @@ from pathlib import Path
 
 from ping_relay.geofences import (
     GeofenceError,
+    build_geofence_email,
+    deliver_geofence_alert,
     evaluate_geofences,
     geofence_contains,
     geofence_state_summary,
@@ -204,6 +206,38 @@ class GeofenceTests(unittest.TestCase):
             after = geofence_visits(path, "default")
             self.assertEqual(len(after), 1)
             self.assertEqual(after[0]["status"], "completed")
+
+    def test_geofence_email_is_opt_in_and_does_not_include_coordinates(self):
+        from unittest.mock import patch
+        import logging
+
+        zone = validate_geofence(circle(email_enabled=False))
+        event = {
+            "event": "entry",
+            "tracker_name": "Tracker",
+            "geofence_name": "Home",
+            "timestamp": "2027-01-01T00:10:00+00:00",
+            "duration_minutes": None,
+            "latitude": 10.0,
+            "longitude": 106.0,
+        }
+        config = {
+            "email": {
+                "sender": "sender@example.com",
+                "recipients": ["recipient@example.com"],
+            }
+        }
+        message = build_geofence_email(event, config)
+        self.assertIn("entered the geofence 'Home'", message.get_content())
+        self.assertNotIn("10.0", message.get_content())
+        self.assertNotIn("106.0", message.get_content())
+
+        with patch("ping_relay.geofences.send_message") as send:
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_not_called()
+            zone["email_enabled"] = True
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_called_once()
 
     def test_zone_removal_clears_only_matching_zone_state(self):
         with tempfile.TemporaryDirectory() as temp:
