@@ -14,6 +14,7 @@ from ping_relay.geofences import (
     geofence_visits,
     load_geofences,
     remove_geofence_state,
+    reset_geofence_monitoring_state,
     save_geofences,
     validate_geofence,
 )
@@ -154,6 +155,25 @@ class GeofenceTests(unittest.TestCase):
             events = evaluate_geofences(path, zones, report("2027-01-01T03:00:00Z", 10.1, 106.1), "default", "Tracker", now=now)
             self.assertEqual(events, [])
             self.assertFalse(geofence_state_summary(path, zones, "default")["home"]["inside"])
+
+    def test_zone_geometry_reset_clears_current_state_but_keeps_completed_visits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(radius_meters=100))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", 10.01, 106.01),
+                               "default", "Tracker", now=now)
+            evaluate_geofences(path, zones, report("2027-01-01T00:10:00Z", 10.0, 106.0),
+                               "default", "Tracker", now=now)
+            evaluate_geofences(path, zones, report("2027-01-01T00:45:00Z", 10.01, 106.01),
+                               "default", "Tracker", now=now)
+            before = geofence_visits(path, "default")
+            self.assertEqual(before[0]["status"], "completed")
+            reset_geofence_monitoring_state(path, "home")
+            self.assertNotIn("home", geofence_state_summary(path, zones, "default"))
+            after = geofence_visits(path, "default")
+            self.assertEqual(len(after), 1)
+            self.assertEqual(after[0]["status"], "completed")
 
     def test_zone_removal_clears_only_matching_zone_state(self):
         with tempfile.TemporaryDirectory() as temp:
