@@ -60,6 +60,15 @@ class LocationAnalyticsTests(unittest.TestCase):
         self.assertEqual(result["summary"]["usable_reports"], 1)
         self.assertEqual(result["summary"]["detected_stops"], 0)
 
+    def test_old_flagged_reports_are_excluded_from_insights(self):
+        result = analyze_location_history([
+            point("2027-01-01T01:00:00Z", 10.0, 106.0, is_old=True),
+            point("2027-01-01T01:20:00Z", 10.0, 106.0),
+        ])
+        self.assertEqual(result["summary"]["excluded_low_quality_reports"], 1)
+        self.assertEqual(result["summary"]["usable_reports"], 1)
+        self.assertEqual(result["summary"]["detected_stops"], 0)
+
     def test_invalid_history_rows_are_ignored(self):
         result = analyze_location_history([
             point("not-a-time", 10.0, 106.0),
