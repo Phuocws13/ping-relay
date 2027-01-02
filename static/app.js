@@ -2623,11 +2623,15 @@
     const target = event.target;
     if (target instanceof HTMLElement
         && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-    if (!$("settingsOverlay").classList.contains("hidden")
-        || !$("confirmOverlay").classList.contains("hidden")) return;
+    const modalOpen = ["settingsOverlay", "confirmOverlay", "diagnosticsOverlay", "geofenceOverlay"]
+      .some((id) => !$(id).classList.contains("hidden"));
+    if (modalOpen) return;
 
     const key = event.key.toLowerCase();
-    if (key === "r") {
+    if (key === "/") {
+      event.preventDefault();
+      $("mapSearchInput").focus();
+    } else if (key === "r") {
       event.preventDefault();
       refreshDashboard(true, true);
     } else if (key === "l" && !$("locateButton").disabled) {

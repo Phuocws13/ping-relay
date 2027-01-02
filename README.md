@@ -4,7 +4,7 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.25.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
+> **Current version: 1.25.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -17,6 +17,7 @@ Ping-relay is a lightweight, self-hosted location reporting dashboard and notifi
 - Compact floating map layer, recenter, and zoom controls; mobile tracker-summary peek card and swipe-dismissable details bottom sheet.
 - Map search accepts place names, addresses, or `latitude, longitude` pairs. Place/address searches open Google Maps; coordinate searches place a separate temporary pin in Ping-relay. The Pinpoint toolbar tool also lets you click the map to drop a pin and open that exact coordinate in Google Maps. Temporary pins are browser-only and never change tracker reports or location history.
 - Google Maps search links and coordinate copy-to-clipboard. The universal Maps URL flow does not require a Google Maps Platform API key.
+- Keyboard shortcuts: `/` focuses map search, `R` refreshes the location source, `L` locates the selected tracker, `D` toggles the details drawer, and `Escape` closes active panels. Shortcuts are ignored while typing or when a dialog is open.
 - Automatic authenticated dashboard polling with configurable 10–600 second interval.
 - Manual **Refresh** action that re-reads the latest report from the configured provider.
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
