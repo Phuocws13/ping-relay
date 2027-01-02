@@ -1,6 +1,15 @@
 # Changelog
 
 All notable project changes are recorded here.
+## [1.9.0] - 2027-01-02
+
+- Added dependency-free local Movement Insights for recorded history: candidate stops, estimated trips between detected stops, observed-window duration, straight-line distance between sightings, and long-gap reporting.
+- A candidate stop needs at least two reports within 100 metres over a 15-minute minimum observed window. Report gaps over 120 minutes are left unconnected; trips are shown only between detected stops when no segment crosses a long gap.
+- Added optional source-provided location quality metadata: accuracy in metres, inaccurate/old flags, sample count, and coarse battery status. Metadata is validated, retained in history, returned to the dashboard, and included in CSV exports.
+- Added tests for stop/trip analysis, low-confidence point exclusion, long report gaps, metadata validation, and JSON bridge round trips.
+- Made the sample configuration single-tracker by default. Optional multi-tracker support remains available for a future second tracker.
+
+
 ## [1.8.0] - 2027-01-01
 
 - Added a validated tracker registry supporting up to 16 independently configured trackers with stable IDs, names, provider types, enabled state, per-tracker JSON source paths, freshness thresholds, stale policy, and coordinate precision.
