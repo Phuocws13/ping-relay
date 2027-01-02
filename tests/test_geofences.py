@@ -17,6 +17,7 @@ from ping_relay.geofences import (
     load_geofences,
     remove_geofence_state,
     reset_geofence_monitoring_state,
+    reset_geofence_dwell_tracking_state,
     save_geofences,
     validate_geofence,
 )
@@ -201,6 +202,30 @@ class GeofenceTests(unittest.TestCase):
                 "default", "Tracker", now=now
             )
             self.assertEqual([item["event"] for item in second_dwell], ["dwell"])
+
+    def test_dwell_settings_reset_only_the_dwell_observation_window(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zones = [validate_geofence(circle(dwell_enabled=True, dwell_minutes=15))]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+            outside = (10.01, 106.01)
+            evaluate_geofences(path, zones, report("2027-01-01T00:00:00Z", *outside),
+                               "default", "Tracker", now=now)
+            reset_geofence_dwell_tracking_state(path, "home")
+            state = json.loads(path.read_text(encoding="utf-8"))["states"]["default::home"]
+            self.assertIsNone(state["outside_since"])
+            self.assertIsNone(state["dwell_notified_at"])
+            self.assertFalse(state["inside"])
+            # The next fresh report starts a new dwell observation period.
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:30:00Z", *outside),
+                "default", "Tracker", now=now
+            ), [])
+            dwell = evaluate_geofences(
+                path, zones, report("2027-01-01T00:46:00Z", *outside),
+                "default", "Tracker", now=now
+            )
+            self.assertEqual([item["event"] for item in dwell], ["dwell"])
 
     def test_dwell_is_rebaselined_after_long_report_gap(self):
         with tempfile.TemporaryDirectory() as temp:
