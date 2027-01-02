@@ -716,6 +716,17 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('item["current_state"] = None', self.server)
         self.assertIn("Only monitor a tracker you own or whose location has been knowingly shared with you.", self.html)
 
+    def test_geofence_pause_resume_is_exposed_and_preserved_in_editor(self):
+        self.assertIn('id="geofenceEnabledInput"', self.html)
+        self.assertIn('data-geofence-toggle="', self.javascript)
+        self.assertIn("function toggleGeofenceMonitoring(geofenceId, button)", self.javascript)
+        self.assertIn('zone?.enabled !== false', self.javascript)
+        self.assertIn('enabled: $("geofenceEnabledInput").checked', self.javascript)
+        self.assertIn('"Monitoring paused"', self.javascript)
+        self.assertIn(".geofence-state.paused", self.css)
+        self.assertIn('"enabled")', self.server)
+        self.assertIn("reset_geofence_monitoring_state", self.server)
+
     def test_polygon_editor_and_geofence_visit_report_are_wired_without_coordinates(self):
         self.assertIn('id="geofenceShapeInput"', self.html)
         self.assertIn('id="geofenceDrawPolygon"', self.html)
