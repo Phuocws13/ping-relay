@@ -542,10 +542,15 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('aria-keyshortcuts="R"', self.html)
         self.assertIn('aria-keyshortcuts="L"', self.html)
         self.assertIn('aria-keyshortcuts="D"', self.html)
+        self.assertIn('aria-keyshortcuts="/"', self.html)
+        self.assertIn('press / to focus', self.html)
         self.assertIn('copyTextToClipboard(value, "Google Maps link copied")', self.javascript)
+        self.assertIn('if (key === "/")', self.javascript)
+        self.assertIn('$("mapSearchInput").focus();', self.javascript)
         self.assertIn('if (key === "r")', self.javascript)
         self.assertIn('key === "l"', self.javascript)
         self.assertIn('key === "d"', self.javascript)
+        self.assertIn('["settingsOverlay", "confirmOverlay", "diagnosticsOverlay", "geofenceOverlay"]', self.javascript)
 
     def test_settings_no_longer_calls_removed_overflow_menu_handler(self):
         self.assertNotIn("closeMoreMenu", self.javascript)

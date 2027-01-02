@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.1] - 2027-01-02
+
+- Added the `/` keyboard shortcut to focus the map search field, with a visible tooltip hint and accessible shortcut metadata.
+- Prevented dashboard shortcuts from firing while Settings, confirmation, Diagnostics, or Geofence dialogs are open.
+- Added regression coverage for the new search shortcut and modal guards.
+
+
 ## [1.25.0] - 2027-01-02
 
 - Added one-tap Today, 7-day, and 30-day presets to geofence event and visit reports.
