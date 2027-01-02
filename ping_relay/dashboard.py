@@ -26,6 +26,7 @@ from . import __version__
 from .config import resolve_project_path
 from .backups import BackupError, create_backup, list_backups, resolve_backup_directory, verify_backup
 
+from .analytics import analyze_location_history
 from .email_service import google_maps_url, send_location_email
 from .location import get_location_age, get_provider, validate_freshness
 from .findmy_readiness import get_findmy_readiness
@@ -264,6 +265,13 @@ def _format_report(config: dict[str, Any], root: Path, force_refresh: bool = Fal
         "status_message": freshness["status_message"],
         "is_stale": bool(freshness["is_stale"]),
         "source": report.source,
+        "accuracy_meters": report.accuracy_meters,
+        "is_inaccurate": report.is_inaccurate,
+        "is_old": report.is_old,
+        "sample_count": report.sample_count,
+        "battery_status": report.battery_status,
+        "end_timestamp": report.end_timestamp.isoformat() if report.end_timestamp else None,
+        "location_finished": report.location_finished,
     }
     if report.is_test:
         return {
@@ -1255,9 +1263,11 @@ def run_dashboard(
                     self._reply(400, {"ok": False, "error": "invalid_history_date_range"})
                     return
                 try:
-                    entries, total_count = query_location_history(
-                        selected_history_path, retention, start_time, end_time, limit=1500
+                    all_entries, total_count = query_location_history(
+                        selected_history_path, retention, start_time, end_time, limit=20000
                     )
+                    insights = analyze_location_history(all_entries)
+                    entries = all_entries[-1500:]
                     for entry in entries:
                         entry["coordinates"] = f"{float(entry['latitude']):.6f}, {float(entry['longitude']):.6f}"
                         entry["map_url"] = google_maps_url(float(entry["latitude"]), float(entry["longitude"]), 6)
@@ -1274,6 +1284,7 @@ def run_dashboard(
                         "from": start_day.isoformat() if start_day else None,
                         "to": end_day.isoformat() if end_day else None,
                         "entries": entries,
+                        "insights": insights,
                         "total_count": total_count,
                         "truncated": total_count > len(entries),
                     })

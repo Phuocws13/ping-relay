@@ -22,6 +22,13 @@ def write_location_file(path: Path, data: dict[str, Any], default_device_name: s
         "last_reported_at": report.last_reported_at.isoformat(),
         "source": report.source,
         "is_test": report.is_test,
+        "accuracy_meters": report.accuracy_meters,
+        "is_inaccurate": report.is_inaccurate,
+        "is_old": report.is_old,
+        "sample_count": report.sample_count,
+        "battery_status": report.battery_status,
+        "end_timestamp": report.end_timestamp.isoformat() if report.end_timestamp else None,
+        "location_finished": report.location_finished,
     }
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     descriptor, temporary_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)

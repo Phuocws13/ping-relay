@@ -634,6 +634,73 @@
     }
   }
 
+  function formatInsightMinutes(value) {
+    const total = Math.max(0, Math.round(Number(value) || 0));
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
+    if (hours && minutes) return hours + "h " + minutes + "m";
+    if (hours) return hours + "h";
+    return minutes + "m";
+  }
+
+  function formatInsightTimestamp(value) {
+    if (!value) return "Unknown time";
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "Unknown time" : parsed.toLocaleString();
+  }
+
+  function renderLocationInsights(insights) {
+    const panel = $("historyInsights");
+    if (!panel) return;
+    const summary = insights && insights.summary ? insights.summary : null;
+    if (!summary || Number(summary.usable_reports) < 2) {
+      panel.hidden = true;
+      $("historyStopsList").innerHTML = "";
+      $("historyTripsList").innerHTML = "";
+      return;
+    }
+
+    panel.hidden = false;
+    const stops = Array.isArray(insights.stops) ? insights.stops : [];
+    const trips = Array.isArray(insights.trips) ? insights.trips : [];
+    const thresholds = insights.thresholds || {};
+    $("historyInsightReports").textContent = Number(summary.usable_reports || 0).toLocaleString();
+    $("historyInsightStops").textContent = Number(summary.detected_stops || 0).toLocaleString();
+    $("historyInsightTrips").textContent = Number(summary.detected_trips || 0).toLocaleString();
+    $("historyInsightDistance").textContent = Number(summary.estimated_straight_line_km || 0).toFixed(1) + " km";
+    const gapText = Number(summary.unobserved_gap_count || 0) + " gap(s) over "
+      + Math.round(Number(thresholds.maximum_connected_gap_minutes || 120)) + " minutes were left unconnected.";
+    const qualityText = Number(summary.excluded_low_quality_reports || 0)
+      + " low-confidence report(s) excluded from insights.";
+    $("historyInsightNote").textContent = "Estimated from observed reports only. "
+      + gapText + " " + qualityText
+      + " Stops are proximity patterns, not proof of continuous presence; distance is straight-line between sightings, not a GPS route.";
+
+    $("historyStopsList").innerHTML = stops.length ? stops.slice(0, 12).map((stop, index) => {
+      const start = escapeHtml(formatInsightTimestamp(stop.start_at));
+      const end = escapeHtml(formatInsightTimestamp(stop.end_at));
+      const latitude = Number(stop.latitude);
+      const longitude = Number(stop.longitude);
+      const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude)
+        ? latitude.toFixed(5) + ", " + longitude.toFixed(5) : "Coordinates unavailable";
+      return '<div class="history-insight-item"><strong>Stop ' + (index + 1) + '</strong>'
+        + '<span>' + start + ' → ' + end + '</span>'
+        + '<small>Observed window ' + escapeHtml(formatInsightMinutes(stop.observed_window_minutes))
+        + ' · ' + Number(stop.report_count || 0) + ' report(s) · ' + escapeHtml(coordinates) + '</small></div>';
+    }).join("") : '<p class="history-insight-empty">No stop pattern met the current detection thresholds.</p>';
+
+    $("historyTripsList").innerHTML = trips.length ? trips.slice(0, 12).map((trip) => {
+      const start = escapeHtml(formatInsightTimestamp(trip.start_at));
+      const end = escapeHtml(formatInsightTimestamp(trip.end_at));
+      return '<div class="history-insight-item"><strong>Stop ' + Number(trip.from_stop)
+        + ' → Stop ' + Number(trip.to_stop) + '</strong>'
+        + '<span>' + start + ' → ' + end + '</span>'
+        + '<small>About ' + Number(trip.distance_km || 0).toFixed(2) + ' km straight-line · '
+        + escapeHtml(formatInsightMinutes(trip.observed_window_minutes)) + ' observed window · '
+        + Number(trip.report_count || 0) + ' report(s)</small></div>';
+    }).join("") : '<p class="history-insight-empty">No trip could be estimated between detected stops without crossing a long report gap.</p>';
+  }
+
   function renderLocationHistory(data, options = {}) {
     const section = $("locationHistorySection");
     const entries = Array.isArray(data.entries) ? data.entries : [];
@@ -660,6 +727,7 @@
       ? "Showing latest " + entries.length.toLocaleString() + " of " + historyTotalCount.toLocaleString() + " matching reports"
       : historyTotalCount.toLocaleString() + " report(s) in this date range";
     $("historyRouteStats").textContent = entries.length > 30 ? summary + " · latest 30 listed below" : summary;
+    renderLocationInsights(data.insights);
     $("historyExportActions").hidden = entries.length === 0;
     $("historyPlayback").hidden = entries.length < 2;
     $("historyTimelineInput").disabled = entries.length < 2;
@@ -678,10 +746,24 @@
         const index = entries.indexOf(entry);
         const coordinates = escapeHtml(entry.coordinates || "");
         const timestamp = escapeHtml(entry.reported_display || entry.last_reported_at || "");
+        const quality = [];
+        const accuracy = Number(entry.accuracy_meters);
+        if (entry.accuracy_meters !== null && entry.accuracy_meters !== undefined && Number.isFinite(accuracy)) {
+          quality.push("±" + Math.round(accuracy) + " m");
+        }
+        const samples = Number(entry.sample_count);
+        if (Number.isInteger(samples) && samples > 1) quality.push(samples.toLocaleString() + " sightings");
+        if (entry.is_inaccurate === true) quality.push("Low confidence");
+        if (entry.is_old === true) quality.push("Old report");
+        if (entry.location_finished === false) quality.push("Fix not settled");
+        const batteryLabels = { 1: "Battery good", 2: "Battery medium", 3: "Battery low", 4: "Battery critical" };
+        if (batteryLabels[Number(entry.battery_status)]) quality.push(batteryLabels[Number(entry.battery_status)]);
+        const qualityLine = quality.length
+          ? '<small class="history-point-meta">' + escapeHtml(quality.join(" · ")) + '</small>' : "";
         return '<button type="button" class="history-point" data-history-index="' + index
           + '" aria-label="View report ' + (index + 1) + ': ' + coordinates + ', ' + timestamp + '">'
           + '<span class="history-point-dot" aria-hidden="true"></span>'
-          + '<span class="history-point-copy"><strong>' + timestamp + '</strong><small>' + coordinates + '</small></span>'
+          + '<span class="history-point-copy"><strong>' + timestamp + '</strong><small>' + coordinates + '</small>' + qualityLine + '</span>'
           + '<span class="history-point-action">View</span></button>';
       }).join("");
       const priorIndex = previousSelection

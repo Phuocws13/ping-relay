@@ -42,6 +42,13 @@ def _report_fingerprint(report: dict[str, Any]) -> str:
         float(report["latitude"]),
         float(report["longitude"]),
         str(report.get("source", "Location source"))[:120],
+        str(report.get("end_timestamp") or ""),
+        report.get("accuracy_meters"),
+        report.get("is_inaccurate") is True,
+        report.get("is_old") is True,
+        report.get("sample_count", 1),
+        report.get("battery_status"),
+        report.get("location_finished"),
     ]
     canonical = json.dumps(signature, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -158,12 +165,62 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
         existing_signature = (str(existing.get("device_name", "")),
             (existing_timestamp or timestamp).isoformat(), float(existing.get("latitude", 0)),
             float(existing.get("longitude", 0)), str(existing.get("source", "")))
-        if existing_signature == signature:
+        if existing_signature == signature[:5]:
+            changed = False
+            accuracy = report.get("accuracy_meters")
+            if isinstance(accuracy, (int, float)) and not isinstance(accuracy, bool):
+                if existing.get("accuracy_meters") != float(accuracy):
+                    existing["accuracy_meters"] = float(accuracy)
+                    changed = True
+            for flag in ("is_inaccurate", "is_old"):
+                if report.get(flag) is True and existing.get(flag) is not True:
+                    existing[flag] = True
+                    changed = True
+            sample_count = report.get("sample_count", 1)
+            if isinstance(sample_count, int) and not isinstance(sample_count, bool):
+                if sample_count > int(existing.get("sample_count", 1)):
+                    existing["sample_count"] = sample_count
+                    changed = True
+            battery_status = report.get("battery_status")
+            if isinstance(battery_status, int) and not isinstance(battery_status, bool) and battery_status in {0, 1, 2, 3, 4}:
+                if existing.get("battery_status") != battery_status:
+                    existing["battery_status"] = battery_status
+                    changed = True
+            end_timestamp = _parse_time(report.get("end_timestamp"))
+            prior_end_timestamp = _parse_time(existing.get("end_timestamp"))
+            if end_timestamp is not None and (prior_end_timestamp is None or end_timestamp > prior_end_timestamp):
+                existing["end_timestamp"] = end_timestamp.isoformat()
+                changed = True
+            if report.get("location_finished") is True and existing.get("location_finished") is not True:
+                existing["location_finished"] = True
+                changed = True
+            if changed:
+                _atomic_write(path, entries)
             _write_checkpoint(path, fingerprint)
             return len(entries)
-    entries.append({"device_name": str(report.get("device_name", "Tracker"))[:80],
-        "latitude": float(latitude), "longitude": float(longitude), "last_reported_at": timestamp.isoformat(),
-        "source": str(report.get("source", "Location source"))[:120], "recorded_at": current.isoformat()})
+    accuracy = report.get("accuracy_meters")
+    battery_status = report.get("battery_status")
+    entries.append({
+        "device_name": str(report.get("device_name", "Tracker"))[:80],
+        "latitude": float(latitude),
+        "longitude": float(longitude),
+        "last_reported_at": timestamp.isoformat(),
+        "source": str(report.get("source", "Location source"))[:120],
+        "recorded_at": current.isoformat(),
+        "accuracy_meters": float(accuracy) if isinstance(accuracy, (int, float)) and not isinstance(accuracy, bool) else None,
+        "is_inaccurate": report.get("is_inaccurate") is True,
+        "is_old": report.get("is_old") is True,
+        "sample_count": int(report.get("sample_count", 1)) if isinstance(report.get("sample_count", 1), int) and not isinstance(report.get("sample_count", 1), bool) else 1,
+        "battery_status": battery_status if isinstance(battery_status, int) and not isinstance(battery_status, bool) and battery_status in {0, 1, 2, 3, 4} else None,
+        "end_timestamp": (
+            _parse_time(report.get("end_timestamp")).isoformat()
+            if _parse_time(report.get("end_timestamp")) is not None else None
+        ),
+        "location_finished": (
+            report.get("location_finished")
+            if isinstance(report.get("location_finished"), bool) else None
+        ),
+    })
     _atomic_write(path, entries[-_MAX_HISTORY_ENTRIES:])
     _write_checkpoint(path, fingerprint)
     return len(entries)
@@ -236,7 +293,9 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow([
         "device_name", "latitude", "longitude", "reported_at_utc",
-        "recorded_at_utc", "source", "google_maps_url",
+        "recorded_at_utc", "source", "accuracy_meters", "sample_count",
+        "is_inaccurate", "is_old", "battery_status", "end_timestamp_utc",
+        "location_finished", "google_maps_url",
     ])
     for entry in entries:
         reported = _parse_time(entry.get("last_reported_at"))
@@ -252,6 +311,16 @@ def export_location_history_csv(entries: list[dict[str, Any]]) -> str:
             reported.isoformat().replace("+00:00", "Z"),
             recorded.isoformat().replace("+00:00", "Z"),
             _safe_csv_text(str(entry.get("source", "Location source"))[:120]),
+            "" if entry.get("accuracy_meters") is None else format(float(entry["accuracy_meters"]), ".1f"),
+            str(entry.get("sample_count", 1)),
+            "true" if entry.get("is_inaccurate") is True else "false",
+            "true" if entry.get("is_old") is True else "false",
+            "" if entry.get("battery_status") is None else str(entry.get("battery_status")),
+            (
+                _parse_time(entry.get("end_timestamp")).isoformat().replace("+00:00", "Z")
+                if _parse_time(entry.get("end_timestamp")) is not None else ""
+            ),
+            "" if entry.get("location_finished") is None else ("true" if entry.get("location_finished") is True else "false"),
             f"https://www.google.com/maps?q={latitude:.8f},{longitude:.8f}",
         ])
     return output.getvalue()
