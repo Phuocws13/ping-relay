@@ -86,7 +86,7 @@ def validate_geofence(payload: dict[str, Any], existing_id: str | None = None) -
         raise GeofenceError("tracker_id must be a valid tracker ID")
 
     shape = payload.get("type", "circle")
-    if shape not in {"circle", "polygon"}:
+    if not isinstance(shape, str) or shape not in {"circle", "polygon"}:
         raise GeofenceError("Geofence type must be circle or polygon")
 
     normalized: dict[str, Any] = {
