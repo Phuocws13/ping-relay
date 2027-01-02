@@ -714,6 +714,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('zone["type"] == "corridor"', (Path(__file__).resolve().parents[1] / "ping_relay" / "geofences.py").read_text(encoding="utf-8"))
         self.assertIn('event["event"] == "dwell"', self.server)
         self.assertIn("Temporary map pin placed", self.javascript)
+        self.assertIn("reset_geofence_dwell_tracking_state", self.server)
 
     def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
         self.assertIn("def _dashboard_status_payload(", self.server)
