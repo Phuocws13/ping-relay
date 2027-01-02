@@ -39,6 +39,7 @@ from .history import (
     query_location_history,
     record_location_report,
 )
+from .geofence_exchange import export_geofences_csv, import_geofences_csv
 from .geofences import (
     GeofenceError,
     deliver_geofence_alert,
@@ -1388,6 +1389,23 @@ def run_dashboard(
                     logger.exception("Could not read private location history for tracker %s", selected["id"])
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
+            if request_path == "/api/geofences/export":
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    with shared["history_lock"]:
+                        zones = [
+                            item for item in load_geofences(geofences_path(root))
+                            if item.get("tracker_id") == selected["id"]
+                        ]
+                    content = export_geofences_csv(zones).encode("utf-8")
+                    filename = f"pingrelay-{selected['id']}-geofences.csv"
+                    self._download(content, "text/csv; charset=utf-8", filename)
+                except (OSError, ValueError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:180]})
+                return
             if request_path in {"/api/geofences", "/api/geofences/visits"}:
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 try:
@@ -1485,7 +1503,7 @@ def run_dashboard(
                 return
             if request_path not in {
                 "/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear",
-                "/api/geofences/save", "/api/geofences/delete", legacy_send_path,
+                "/api/geofences/save", "/api/geofences/delete", "/api/geofences/import", legacy_send_path,
             }:
                 self._reply(404, {"ok": False, "error": "not_found"})
                 return
@@ -1493,12 +1511,42 @@ def run_dashboard(
                 return
 
             try:
-                payload = self._read_json()
+                payload = self._read_json(maximum=700_000 if request_path == "/api/geofences/import" else 8192)
             except ValueError as exc:
                 self._reply(400, {"ok": False, "error": str(exc)})
                 return
             if not isinstance(payload, dict):
                 self._reply(400, {"ok": False, "error": "Request body must be a JSON object"})
+                return
+
+            if request_path == "/api/geofences/import":
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    requested_tracker = payload.get("tracker_id")
+                    if requested_tracker is None and len(list_trackers(current_config, include_disabled=False)) > 1:
+                        raise ValueError("Specify tracker_id when multiple trackers are configured")
+                    selected = get_tracker(current_config, requested_tracker)
+                    csv_text = payload.get("csv")
+                    imported = import_geofences_csv(csv_text, selected["id"])
+                    with shared["history_lock"]:
+                        zones = load_geofences(geofences_path(root))
+                        if len(zones) + len(imported) > 100:
+                            raise ValueError("Import would exceed the 100-geofence limit")
+                        existing_ids = {item["id"] for item in zones}
+                        if any(item["id"] in existing_ids for item in imported):
+                            raise ValueError("Imported geofence IDs conflict with existing zones")
+                        zones.extend(imported)
+                        save_geofences(geofences_path(root), zones)
+                    shared["history_wakeup"].set()
+                    self._reply(200, {
+                        "ok": True,
+                        "tracker_id": selected["id"],
+                        "tracker_name": selected["name"],
+                        "imported_count": len(imported),
+                    })
+                except (OSError, ValueError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:220]})
                 return
 
             if request_path == "/api/geofences/save":
