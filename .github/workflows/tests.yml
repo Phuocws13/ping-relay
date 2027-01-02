@@ -33,7 +33,7 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "+refs/heads/${REF}:refs/remotes/origin/${REF}"
           git checkout --detach "refs/remotes/origin/${REF}"
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (immutable release SHA)
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile application and tests

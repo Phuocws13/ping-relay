@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.26.0] - 2027-01-02
+
+- Raised newly generated dashboard password hashes to PBKDF2-HMAC-SHA256 with 600,000 iterations; existing encoded hashes remain compatible.
+- Moved password verification outside the shared dashboard state lock and serialized KDF work separately; rate-limit slots are reserved before expensive checks.
+- Bounded dashboard HTTP handler concurrency, added socket timeouts and a small 503/Retry-After response when saturated.
+- Hardened `.env` login setup with a randomized exclusive temporary file, restrictive permissions, fsync, atomic replacement, and symlink refusal.
+- Tightened Referrer-Policy and CSP directives while explicitly allowing the Esri and EOX imagery hosts already used by the map.
+- Added systemd `UMask=0077` and pinned the Python setup GitHub Action to a full commit SHA.
+- Added regression tests for legacy hash compatibility, rate limiting, handler limits, and private temporary-file behavior.
+
+
 ## [1.25.1] - 2027-01-02
 
 - Added the `/` keyboard shortcut to focus the map search field, with a visible tooltip hint and accessible shortcut metadata.

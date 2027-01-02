@@ -6,6 +6,7 @@ import logging
 import os
 import secrets
 import sys
+import tempfile
 from getpass import getpass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -238,6 +239,9 @@ def _setup_login(root: Path) -> int:
         return 2
 
     env_path = root / ".env"
+    if env_path.is_symlink() or (env_path.exists() and not env_path.is_file()):
+        print("Refusing to update .env because it is not a regular file.", file=sys.stderr)
+        return 1
     try:
         existing = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     except OSError as exc:
@@ -262,16 +266,24 @@ def _setup_login(root: Path) -> int:
     for key, value in values.items():
         if key not in written:
             output.append(f"{key}={value}")
-    temporary = env_path.with_name(".env.tmp")
+    temporary: Path | None = None
     try:
-        temporary.write_text("\n".join(output).rstrip() + "\n", encoding="utf-8")
-        temporary.chmod(0o600)
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".env-", suffix=".tmp", dir=root)
+        temporary = Path(temporary_name)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write("\n".join(output).rstrip() + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            if hasattr(os, "fchmod"):
+                os.fchmod(stream.fileno(), 0o600)
         os.replace(temporary, env_path)
+        temporary = None
     except OSError as exc:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
         print(f"Could not safely update .env: {exc}", file=sys.stderr)
         return 1
     print("Dashboard password saved. The password itself was not written to disk.")

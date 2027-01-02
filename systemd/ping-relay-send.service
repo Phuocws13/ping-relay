@@ -11,6 +11,7 @@ WorkingDirectory=/home/pi/ping-relay
 EnvironmentFile=-/home/pi/ping-relay/.env
 ExecStart=/home/pi/ping-relay/.venv/bin/python -m ping_relay send
 NoNewPrivileges=yes
+UMask=0077
 PrivateTmp=yes
 ProtectSystem=full
 ReadWritePaths=/home/pi/ping-relay/logs /home/pi/ping-relay/data

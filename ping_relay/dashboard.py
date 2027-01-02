@@ -63,7 +63,7 @@ from .geofences import (
 
 
 
-_PASSWORD_HASH_ITERATIONS = 310_000
+_PASSWORD_HASH_ITERATIONS = 600_000
 _SESSION_IDLE_SECONDS = 30 * 60
 _SESSION_MAX_SECONDS = 12 * 60 * 60
 _LOGIN_WINDOW_SECONDS = 5 * 60
@@ -106,6 +106,90 @@ def verify_dashboard_password(password: str, encoded: str) -> bool:
         password = ""
     actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
     return hmac.compare_digest(actual, expected)
+
+
+def _reserve_login_attempt(shared: dict[str, Any], client_ip: str, now: float) -> int | None:
+    """Reserve a rate-limit slot before doing expensive password work."""
+    with shared["lock"]:
+        failures = shared["login_failures"]
+        attempts = [
+            stamp for stamp in failures.get(client_ip, [])
+            if now - stamp < _LOGIN_WINDOW_SECONDS
+        ]
+        if len(attempts) >= _LOGIN_MAX_FAILURES:
+            return max(1, int(_LOGIN_WINDOW_SECONDS - (now - attempts[0])))
+        attempts.append(now)
+        failures[client_ip] = attempts
+        if len(failures) > 128:
+            candidates = [address for address in failures if address != client_ip]
+            if candidates:
+                oldest_ip = min(
+                    candidates,
+                    key=lambda address: failures[address][-1] if failures[address] else 0,
+                )
+                failures.pop(oldest_ip, None)
+        return None
+
+
+def _check_login_password(shared: dict[str, Any], password: str, encoded: str) -> bool:
+    """Serialize PBKDF2 work without holding the lock used by dashboard requests."""
+    with shared["password_check_lock"]:
+        return verify_dashboard_password(password, encoded)
+
+
+class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Limit handler threads and idle sockets on the resource-constrained Pi."""
+
+    request_queue_size = 16
+    request_timeout_seconds = 15
+
+    def __init__(self, *args: Any, max_workers: int = 8, **kwargs: Any) -> None:
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or not 1 <= max_workers <= 64:
+            raise ValueError("max_workers must be an integer from 1 to 64")
+        self.max_workers = max_workers
+        self._worker_slots = threading.BoundedSemaphore(max_workers)
+        super().__init__(*args, **kwargs)
+
+    def get_request(self):
+        request, client_address = super().get_request()
+        try:
+            request.settimeout(self.request_timeout_seconds)
+        except OSError:
+            request.close()
+            raise
+        return request, client_address
+
+    def process_request(self, request, client_address) -> None:
+        if not self._worker_slots.acquire(blocking=False):
+            body = b'{"ok":false,"error":"server_busy"}'
+            response = (
+                b"HTTP/1.1 503 Service Unavailable\r\n"
+                b"Content-Type: application/json; charset=utf-8\r\n"
+                b"X-Content-Type-Options: nosniff\r\n"
+                b"Cache-Control: no-store\r\n"
+                b"Retry-After: 2\r\n"
+                b"Connection: close\r\n"
+                + f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
+                + body
+            )
+            try:
+                request.sendall(response)
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._worker_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._worker_slots.release()
 
 
 class DashboardConfigurationError(RuntimeError):
@@ -1029,6 +1113,7 @@ def run_dashboard(
         "sessions": {},
         "login_failures": {},
         "lock": threading.RLock(),
+        "password_check_lock": threading.Lock(),
         "history_lock": threading.Lock(),
         "history_wakeup": history_wakeup,
         "service_started_at": service_started_at,
@@ -1043,7 +1128,7 @@ def run_dashboard(
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = f"Ping-relay/{__version__}"
+        server_version = "Ping-relay"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -1075,7 +1160,7 @@ def run_dashboard(
         def _security_headers(self) -> None:
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -1083,9 +1168,9 @@ def run_dashboard(
                 "Content-Security-Policy",
                 "default-src 'self'; script-src 'self' https://unpkg.com; "
                 "style-src 'self' https://unpkg.com 'unsafe-inline'; "
-                "img-src 'self' data: https://tile.openstreetmap.org; "
+                "img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com https://tiles.maps.eox.at; "
                 "connect-src 'self'; font-src 'self' data:; object-src 'none'; "
-                "base-uri 'self'; frame-ancestors 'none'",
+                "base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'",
             )
 
         def _bearer_authorized(self) -> bool:
@@ -1162,29 +1247,21 @@ def run_dashboard(
                 return
 
             client_ip = str(self.client_address[0])
+            attempt_time = time.monotonic()
+            retry_after = _reserve_login_attempt(shared, client_ip, attempt_time)
+            if retry_after is not None:
+                self._reply(429, {"ok": False, "error": "too_many_attempts", "retry_after_seconds": retry_after},
+                            {"Retry-After": str(retry_after)})
+                return
+
+            # PBKDF2 is deliberately outside the general state lock. A separate
+            # lock limits CPU work to one password check on the Pi Zero 2 W.
+            if not _check_login_password(shared, password, dashboard_password_hash):
+                self._reply(401, {"ok": False, "error": "invalid_credentials"})
+                return
+
             now = time.time()
             with shared["lock"]:
-                attempts = [stamp for stamp in shared["login_failures"].get(client_ip, []) if now - stamp < _LOGIN_WINDOW_SECONDS]
-                shared["login_failures"][client_ip] = attempts
-                if len(attempts) >= _LOGIN_MAX_FAILURES:
-                    retry_after = max(1, int(_LOGIN_WINDOW_SECONDS - (now - attempts[0])))
-                    self._reply(429, {"ok": False, "error": "too_many_attempts", "retry_after_seconds": retry_after},
-                                {"Retry-After": str(retry_after)})
-                    return
-
-                password_ok = verify_dashboard_password(password, dashboard_password_hash)
-                if not password_ok:
-                    attempts.append(now)
-                    shared["login_failures"][client_ip] = attempts
-                    if len(shared["login_failures"]) > 128:
-                        oldest_ip = min(
-                            shared["login_failures"],
-                            key=lambda address: shared["login_failures"][address][-1] if shared["login_failures"][address] else 0,
-                        )
-                        shared["login_failures"].pop(oldest_ip, None)
-                    self._reply(401, {"ok": False, "error": "invalid_credentials"})
-                    return
-
                 shared["login_failures"].pop(client_ip, None)
                 for key, session in list(shared["sessions"].items()):
                     if (now - session["last_seen"] > _SESSION_IDLE_SECONDS
@@ -1820,8 +1897,7 @@ def run_dashboard(
                     logger.exception("Could not record failed email delivery in dashboard activity")
                 self._reply(502, {"ok": False, "error": f"Email delivery failed ({exc.__class__.__name__})"})
 
-    server = ThreadingHTTPServer((bind, port), Handler)
-    server.daemon_threads = True
+    server = _BoundedThreadingHTTPServer((bind, port), Handler)
     history_thread = threading.Thread(
         target=_history_collection_worker,
         args=(shared, root, location_history_path, shared["history_lock"], logger,

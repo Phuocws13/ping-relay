@@ -14,6 +14,7 @@ ExecStart=/home/pi/ping-relay/.venv/bin/python -m ping_relay serve
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
+UMask=0077
 PrivateTmp=yes
 ProtectSystem=full
 ProtectKernelTunables=yes
