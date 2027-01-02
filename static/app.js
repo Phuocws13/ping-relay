@@ -35,6 +35,7 @@
   let selectedTrackerId = storageGet("localStorage", "pingrelay_active_tracker") || "";
   let lastSelectedTrackerId = "";
   let searchMarker = null;
+  let pinpointMode = false;
   let streetLayer = null;
   let satelliteLayer = null;
   let activeBaseLayer = "street";
@@ -162,6 +163,7 @@
     geofenceLayers.clear();
     lastSelectedTrackerId = "";
     searchMarker = null;
+    pinpointMode = false;
     streetLayer = null;
     satelliteLayer = null;
     activeBaseLayer = "street";
@@ -227,6 +229,10 @@
       return;
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
+    map.on("click", (event) => {
+      if (!pinpointMode || geofenceDrawing) return;
+      pinpointMapLocation(event.latlng.lat, event.latlng.lng, "Dropped map pin");
+    });
     renderGeofenceMap();
     streetLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
@@ -444,31 +450,63 @@
   }
 
 
-  function searchMapCoordinates(value) {
-    const match = String(value || "").trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);
-    if (!match) {
-      showToast("Enter coordinates as latitude, longitude (for example 10.123456, 106.654321).", "error");
-      return;
-    }
-    const latitude = Number(match[1]);
-    const longitude = Number(match[2]);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
-        || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-      showToast("Those coordinates are outside the valid latitude/longitude range.", "error");
-      return;
-    }
+  function googleMapsSearchUrl(query) {
+    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
+  }
+
+  function setPinpointMode(enabled) {
+    pinpointMode = Boolean(enabled);
+    const button = $("mapPinButton");
+    button.classList.toggle("is-active", pinpointMode);
+    button.setAttribute("aria-pressed", String(pinpointMode));
+    button.title = pinpointMode ? "Click the map to drop a pin" : "Drop a pin on the map";
+    button.setAttribute("aria-label", button.title);
+    if (map) map.getContainer().style.cursor = pinpointMode ? "crosshair" : "";
+    if (pinpointMode) showToast("Pinpoint mode: click a place on the map to drop a separate pin.");
+  }
+
+  function pinpointMapLocation(latitude, longitude, label = "Map pinpoint") {
     if (!map || !window.L) {
       showToast("The map is not ready yet. Try again after it loads.", "error");
       return;
     }
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      showToast("Those coordinates are outside the valid latitude/longitude range.", "error");
+      return;
+    }
     if (searchMarker) map.removeLayer(searchMarker);
-    searchMarker = L.circleMarker([latitude, longitude], {
-      radius:8, color:"#155eaa", weight:3, fillColor:"#ffffff", fillOpacity:1
+    const coordinates = lat.toFixed(6) + ", " + lng.toFixed(6);
+    const googleUrl = googleMapsSearchUrl(coordinates);
+    searchMarker = L.circleMarker([lat, lng], {
+      radius: 9, color: "#7c3aed", weight: 3, fillColor: "#ffffff", fillOpacity: 1
     }).addTo(map);
-    searchMarker.bindPopup("Search coordinates<br><strong>"
-      + latitude.toFixed(6) + ", " + longitude.toFixed(6) + "</strong>").openPopup();
-    map.flyTo([latitude, longitude], Math.max(map.getZoom(),14), {animate:true,duration:0.7});
-    showToast("Map centered on the entered coordinates.");
+    searchMarker.bindPopup(
+      "<strong>" + escapeHtml(label) + "</strong><br>"
+      + "<span>" + coordinates + "</span><br>"
+      + '<a href="' + escapeHtml(googleUrl) + '" target="_blank" rel="noopener noreferrer">Open this pin in Google Maps</a>'
+    ).openPopup();
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { animate: true, duration: 0.7 });
+    $("mapSearchInput").value = coordinates;
+    setPinpointMode(false);
+    showToast("Temporary map pin placed. It does not change the tracker's location.");
+  }
+
+  function searchMapCoordinates(value) {
+    const query = String(value || "").trim();
+    if (!query || query.length > 240) {
+      showToast("Enter a place name, address, or latitude/longitude coordinates.", "error");
+      return;
+    }
+    const match = query.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))$/);
+    if (match) {
+      pinpointMapLocation(Number(match[1]), Number(match[2]), "Coordinate pinpoint");
+      return;
+    }
+    // Google Maps search URLs accept place names and addresses without a Maps API key.
+    window.open(googleMapsSearchUrl(query), "_blank", "noopener,noreferrer");
+    showToast("Opened Google Maps search. Select a result there to view its place pin.");
   }
 
   function dateInputValue(date) {
@@ -942,11 +980,21 @@
           zone.vertices.map((point) => [Number(point.latitude), Number(point.longitude)]),
           { color: "#2563eb", weight: 2, opacity: 0.9, fillColor: "#3b82f6", fillOpacity: 0.08 }
         );
+      } else if (zone.type === "corridor" && Array.isArray(zone.path)) {
+        layer = L.polyline(
+          zone.path.map((point) => [Number(point.latitude), Number(point.longitude)]),
+          { color: "#0f766e", weight: 14, opacity: 0.24, lineCap: "round", lineJoin: "round" }
+        );
       }
       if (!layer) return;
       const state = zone.current_state === true ? "Inside" : zone.current_state === false ? "Outside" : "Waiting for report";
+      const shapeLabel = zone.type === "circle"
+        ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m radius"
+        : zone.type === "corridor"
+          ? "Route corridor · " + Math.round(Number(zone.width_meters)) + " m wide"
+          : "Polygon area";
       layer.bindPopup("<strong>" + escapeHtml(zone.name) + "</strong><br>"
-        + escapeHtml(zone.type === "circle" ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m radius" : "Polygon area")
+        + escapeHtml(shapeLabel)
         + "<br><small>" + state + "</small>");
       layer.addTo(map);
       geofenceLayers.set(zone.id, layer);
@@ -1038,31 +1086,48 @@
   }
 
   function updateGeofenceShapeFields() {
-    const polygon = $("geofenceShapeInput").value === "polygon";
-    $("geofenceCircleFields").hidden = polygon;
-    $("geofencePolygonFields").hidden = !polygon;
-    $("geofenceLatitudeInput").required = !polygon;
-    $("geofenceLongitudeInput").required = !polygon;
-    $("geofenceRadiusInput").required = !polygon;
-    $("geofencePolygonPointCount").textContent = geofenceDraftVertices.length + " of 500 corners";
-    $("geofenceDrawPolygon").textContent = geofenceDraftVertices.length >= 3
-      ? "Redraw or adjust on map" : "Draw on map";
+    const shape = $("geofenceShapeInput").value;
+    const circle = shape === "circle";
+    const corridor = shape === "corridor";
+    $("geofenceCircleFields").hidden = !circle;
+    $("geofencePolygonFields").hidden = circle;
+    $("geofenceCorridorWidthFields").hidden = !corridor;
+    $("geofenceLatitudeInput").required = circle;
+    $("geofenceLongitudeInput").required = circle;
+    $("geofenceRadiusInput").required = circle;
+    $("geofenceWidthInput").required = corridor;
+    const limit = corridor ? 1000 : 500;
+    $("geofencePolygonPointCount").textContent = geofenceDraftVertices.length + " of " + limit + (corridor ? " route points" : " corners");
+    $("geofenceDrawPolygon").textContent = geofenceDraftVertices.length >= (corridor ? 2 : 3)
+      ? (corridor ? "Redraw or adjust route" : "Redraw or adjust area") : (corridor ? "Draw route" : "Draw area");
+    $("geofenceDrawingTitle").textContent = corridor ? "Draw route corridor" : "Draw polygon area";
+    $("geofenceDrawingDescription").textContent = corridor
+      ? "Click the map to add route points in travel order. Add at least two points, then finish."
+      : "Click the map to add corners. Add at least three points, then finish.";
+  }
+
+  function updateGeofenceDwellFields() {
+    const enabled = $("geofenceDwellInput").checked;
+    $("geofenceDwellOptions").hidden = !enabled;
+    $("geofenceDwellMinutesInput").required = enabled;
   }
 
   function updateGeofenceDrawingPanel() {
     if (!geofenceDrawing) return;
-    $("geofenceDrawingCount").textContent = geofenceDrawing.points.length + " / 500 corners";
+    const corridor = geofenceDrawing.shape === "corridor";
+    const limit = corridor ? 1000 : 500;
+    $("geofenceDrawingCount").textContent = geofenceDrawing.points.length + " / " + limit + (corridor ? " route points" : " corners");
     $("geofenceDrawingUndo").disabled = geofenceDrawing.points.length === 0;
     $("geofenceDrawingClear").disabled = geofenceDrawing.points.length === 0;
     const points = geofenceDrawing.points.map((point) => [point.latitude, point.longitude]);
     geofenceDrawing.preview.clearLayers();
-    if (points.length >= 3) {
+    if (!corridor && points.length >= 3) {
       geofenceDrawing.preview.addLayer(L.polygon(points, {
         color: "#2563eb", weight: 2, dashArray: "6 5", fillColor: "#3b82f6", fillOpacity: 0.12
       }));
     } else if (points.length >= 2) {
       geofenceDrawing.preview.addLayer(L.polyline(points, {
-        color: "#2563eb", weight: 2, dashArray: "6 5"
+        color: corridor ? "#0f766e" : "#2563eb", weight: corridor ? 5 : 2, dashArray: "6 5"
       }));
     }
     points.forEach((point) => geofenceDrawing.preview.addLayer(L.circleMarker(point, {
@@ -1088,19 +1153,21 @@
       $("geofenceError").textContent = "The map is not ready yet. Try again after it loads.";
       return;
     }
+    const shape = $("geofenceShapeInput").value;
     const points = geofenceDraftVertices.map((point) => ({
       latitude: Number(point.latitude), longitude: Number(point.longitude)
     }));
     const preview = L.layerGroup().addTo(map);
     const clickHandler = (event) => {
-      if (!geofenceDrawing || geofenceDrawing.points.length >= 500) return;
+      const limit = shape === "corridor" ? 1000 : 500;
+      if (!geofenceDrawing || geofenceDrawing.points.length >= limit) return;
       geofenceDrawing.points.push({
         latitude: Number(event.latlng.lat.toFixed(6)),
         longitude: Number(event.latlng.lng.toFixed(6))
       });
       updateGeofenceDrawingPanel();
     };
-    geofenceDrawing = { points, preview, clickHandler };
+    geofenceDrawing = { points, preview, clickHandler, shape };
     $("geofenceOverlay").classList.add("hidden");
     $("geofenceDrawingPanel").hidden = false;
     map.doubleClickZoom.disable();
@@ -1113,8 +1180,10 @@
   }
 
   function finishGeofenceDrawing() {
-    if (!geofenceDrawing || geofenceDrawing.points.length < 3) {
-      showToast("Add at least three corners to make a polygon area.", "error");
+    const corridor = $("geofenceShapeInput").value === "corridor";
+    const minimum = corridor ? 2 : 3;
+    if (!geofenceDrawing || geofenceDrawing.points.length < minimum) {
+      showToast(corridor ? "Add at least two points to make a route corridor." : "Add at least three corners to make a polygon area.", "error");
       return;
     }
     geofenceDraftVertices = geofenceDrawing.points.map((point) => ({ ...point }));
@@ -1122,7 +1191,7 @@
     updateGeofenceShapeFields();
     $("geofenceError").textContent = "";
     $("geofenceNameInput").focus();
-    showToast("Polygon boundary drafted. Save the zone to apply it.", "success");
+    showToast(corridor ? "Route corridor drafted. Save the zone to apply it." : "Polygon boundary drafted. Save the zone to apply it.", "success");
   }
 
   function renderGeofences(data) {
@@ -1171,8 +1240,11 @@
       }).join("");
       const shapeText = zone.type === "circle"
         ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m"
-        : "Polygon area · " + (Array.isArray(zone.vertices) ? zone.vertices.length : 0) + " corners";
-      const emailText = zone.email_enabled ? "Email alerts on" : "Email alerts off";
+        : zone.type === "corridor"
+          ? "Corridor · " + Math.round(Number(zone.width_meters)) + " m wide · " + (Array.isArray(zone.path) ? zone.path.length : 0) + " points"
+          : "Polygon area · " + (Array.isArray(zone.vertices) ? zone.vertices.length : 0) + " corners";
+      const emailText = (zone.email_enabled ? "Email alerts on" : "Email alerts off")
+        + (zone.dwell_enabled ? " · Dwell " + Number(zone.dwell_minutes) + " min" : "");
       return '<article class="geofence-card" data-geofence-card="' + escapeHtml(zone.id) + '">'
         + '<div class="geofence-card-heading"><strong>' + escapeHtml(zone.name) + '</strong>'
         + '<span class="geofence-state ' + (zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
@@ -1196,9 +1268,10 @@
 
   function openGeofenceEditor(zone = null) {
     const report = currentStatus?.location?.report;
-    geofenceDraftVertices = Array.isArray(zone?.vertices)
-      ? zone.vertices.map((point) => ({ latitude: Number(point.latitude), longitude: Number(point.longitude) }))
-      : [];
+    const sourcePoints = Array.isArray(zone?.vertices) ? zone.vertices : Array.isArray(zone?.path) ? zone.path : [];
+    geofenceDraftVertices = sourcePoints.map((point) => ({
+      latitude: Number(point.latitude), longitude: Number(point.longitude)
+    }));
     $("geofenceIdInput").value = zone?.id || "";
     $("geofenceDialogTitle").textContent = zone ? "Edit geofence" : "Add geofence";
     $("geofenceNameInput").value = zone?.name || "";
@@ -1206,11 +1279,15 @@
     $("geofenceLatitudeInput").value = zone?.center?.latitude ?? (report && currentStatus.location.state !== "test" ? report.latitude : "");
     $("geofenceLongitudeInput").value = zone?.center?.longitude ?? (report && currentStatus.location.state !== "test" ? report.longitude : "");
     $("geofenceRadiusInput").value = zone?.radius_meters ?? 300;
+    $("geofenceWidthInput").value = zone?.width_meters ?? 1000;
     $("geofenceEntryInput").checked = zone?.notify_on_entry !== false;
     $("geofenceExitInput").checked = zone?.notify_on_exit !== false;
     $("geofenceEmailInput").checked = Boolean(zone?.email_enabled);
+    $("geofenceDwellInput").checked = Boolean(zone?.dwell_enabled);
+    $("geofenceDwellMinutesInput").value = zone?.dwell_minutes ?? 30;
     $("geofenceError").textContent = "";
     updateGeofenceShapeFields();
+    updateGeofenceDwellFields();
     $("geofenceOverlay").classList.remove("hidden");
     $("geofenceNameInput").focus();
   }
@@ -1620,6 +1697,7 @@
       closeMapLayersMenu();
     }
   }, { passive: true });
+  $("mapPinButton").addEventListener("click", () => setPinpointMode(!pinpointMode));
   $("mapZoomIn").addEventListener("click", () => { if (map) map.zoomIn(); });
   $("mapZoomOut").addEventListener("click", () => { if (map) map.zoomOut(); });
   $("mobileSheetPeek").addEventListener("click", () => setDrawerOpen(true, false));
@@ -1659,6 +1737,7 @@
     }
   });
   $("geofenceShapeInput").addEventListener("change", updateGeofenceShapeFields);
+  $("geofenceDwellInput").addEventListener("change", updateGeofenceDwellFields);
   $("geofenceDrawPolygon").addEventListener("click", beginGeofenceDrawing);
   $("geofenceDrawingUndo").addEventListener("click", () => {
     if (geofenceDrawing?.points.length) {
@@ -1699,6 +1778,7 @@
     button.textContent = "Saving…";
     $("geofenceError").textContent = "";
     const shape = $("geofenceShapeInput").value;
+    const dwellEnabled = $("geofenceDwellInput").checked;
     const payload = {
       id: $("geofenceIdInput").value || undefined,
       tracker_id: selectedTrackerId,
@@ -1710,16 +1790,24 @@
           longitude: Number($("geofenceLongitudeInput").value)
         },
         radius_meters: Number($("geofenceRadiusInput").value)
+      } : shape === "corridor" ? {
+        path: geofenceDraftVertices,
+        width_meters: Number($("geofenceWidthInput").value)
       } : {
         vertices: geofenceDraftVertices
       }),
       enabled: true,
       notify_on_entry: $("geofenceEntryInput").checked,
       notify_on_exit: $("geofenceExitInput").checked,
-      email_enabled: $("geofenceEmailInput").checked
+      email_enabled: $("geofenceEmailInput").checked,
+      dwell_enabled: dwellEnabled,
+      dwell_minutes: dwellEnabled ? Number($("geofenceDwellMinutesInput").value) : null
     };
-    if (shape === "polygon" && geofenceDraftVertices.length < 3) {
-      $("geofenceError").textContent = "Draw a polygon with at least three corners before saving.";
+    const minimumPoints = shape === "corridor" ? 2 : 3;
+    if (shape !== "circle" && geofenceDraftVertices.length < minimumPoints) {
+      $("geofenceError").textContent = shape === "corridor"
+        ? "Draw a route with at least two points before saving."
+        : "Draw a polygon with at least three corners before saving.";
       button.disabled = false;
       button.textContent = "Save zone";
       return;
