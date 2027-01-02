@@ -4,7 +4,7 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.23.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
+> **Current version: 1.23.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
 
 ## Features
 

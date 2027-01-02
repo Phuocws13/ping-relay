@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.1] - 2027-01-02
+
+- Fixed the map search bar label appearing as visible, wrapped text beside the placeholder. The input now carries its full accessible name directly through `aria-label`.
+- Made the search input explicitly flex into the available space without pushing the search icon or submit button.
+- Added regression checks to ensure no visible label element remains and the search input has the intended flex sizing.
+
+
 ## [1.23.0] - 2027-01-02
 
 - Made dashboard locking fail-safe: the password login overlay is revealed before protected dashboard cleanup, preventing a cleanup exception from leaving a blank page.
