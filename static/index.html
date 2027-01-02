@@ -148,8 +148,8 @@
     <main class="map-panel">
       <div id="map" class="map-canvas" aria-label="Interactive tracker map"></div>
       <div class="map-drawing-panel" id="geofenceDrawingPanel" role="region" aria-label="Polygon drawing controls" hidden>
-        <div class="map-drawing-heading"><strong>Draw polygon area</strong><span id="geofenceDrawingCount">0 / 500 corners</span></div>
-        <p>Click the map to add corners. Add at least three points, then finish.</p>
+        <div class="map-drawing-heading"><strong id="geofenceDrawingTitle">Draw polygon area</strong><span id="geofenceDrawingCount">0 / 500 corners</span></div>
+        <p id="geofenceDrawingDescription">Click the map to add corners. Add at least three points, then finish.</p>
         <div class="map-drawing-actions">
           <button type="button" id="geofenceDrawingUndo" disabled>Undo</button>
           <button type="button" id="geofenceDrawingClear" disabled>Clear</button>
@@ -164,7 +164,7 @@
         <form class="map-search" id="mapSearchForm" role="search" autocomplete="off">
           <span class="map-search-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
           <label class="visually-hidden" for="mapSearchInput">Search map coordinates</label>
-          <input id="mapSearchInput" name="coordinates" type="search" inputmode="decimal" placeholder="Search coordinates (lat, lng)" autocomplete="off" spellcheck="false">
+          <input id="mapSearchInput" name="coordinates" type="search" placeholder="Search a place or coordinates" autocomplete="off" spellcheck="false">
           <button class="map-search-submit" id="mapSearchButton" type="submit" aria-label="Find coordinates on map" title="Find coordinates on map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
         </form>
         <nav class="map-categories" aria-label="Quick navigation">
@@ -178,6 +178,7 @@
           <button type="button" class="map-category" data-map-section="activityDisclosure" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.2 12 2.1-6H21"/></svg><span>Activity</span></button>
         </nav>
         <div class="map-toolbar" aria-label="Map controls">
+          <button class="map-tool" id="mapPinButton" type="button" title="Drop a pin on the map" aria-label="Drop a pin on the map" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></button>
           <button class="map-tool theme-tool" id="themeButton" title="Toggle light and dark mode" aria-label="Toggle light and dark mode"><svg viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg></button>
           <button class="map-tool" id="mapRefreshButton" title="Check for the latest location report (R)" aria-label="Check for the latest location report (R)" aria-keyshortcuts="R"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button>
         </div>
@@ -336,6 +337,7 @@
           <select id="geofenceShapeInput">
             <option value="circle">Circle</option>
             <option value="polygon">Polygon area</option>
+            <option value="corridor">Route corridor</option>
           </select>
           <div id="geofenceCircleFields">
             <div class="geofence-coordinate-grid">
@@ -349,9 +351,14 @@
             <p class="settings-hint">Crowdsourced tag locations can jump between sightings. Start with a generous radius and adjust after reviewing visits.</p>
           </div>
           <div id="geofencePolygonFields" hidden>
-            <p class="settings-hint">Draw an area by clicking at least three corners on the map. The first corner is connected to the last when you finish.</p>
-            <div class="readonly-row"><span>Polygon corners</span><strong id="geofencePolygonPointCount">0 of 500</strong></div>
-            <button type="button" class="secondary-button" id="geofenceDrawPolygon">Draw on map</button>
+            <p class="settings-hint">Draw an area or route directly on the map. Polygon areas need at least three corners; corridors need at least two route points.</p>
+            <div class="readonly-row"><span>Points</span><strong id="geofencePolygonPointCount">0 of 500</strong></div>
+            <button type="button" class="secondary-button" id="geofenceDrawPolygon">Draw area</button>
+          </div>
+          <div id="geofenceCorridorWidthFields" hidden>
+            <label for="geofenceWidthInput">Corridor width <span class="input-suffix">metres</span></label>
+            <input id="geofenceWidthInput" type="number" min="500" max="20000" step="100" value="1000">
+            <p class="settings-hint">The width is the full band around your route centreline (half on each side).</p>
           </div>
         </section>
         <section class="settings-group">
@@ -359,7 +366,13 @@
           <label class="history-toggle" for="geofenceEntryInput"><input id="geofenceEntryInput" type="checkbox" checked> Alert on entry</label>
           <label class="history-toggle" for="geofenceExitInput"><input id="geofenceExitInput" type="checkbox" checked> Alert on exit</label>
           <label class="history-toggle" for="geofenceEmailInput"><input id="geofenceEmailInput" type="checkbox"> Send email alerts</label>
-          <p class="settings-hint">Email alerts are off by default. When enabled, entry/exit notices go only to the recipients already configured in PingRelay's Email settings. Alerts contain the zone name and report time, not coordinates.</p>
+          <label class="history-toggle" for="geofenceDwellInput"><input id="geofenceDwellInput" type="checkbox"> Enable dwell reminder</label>
+          <div id="geofenceDwellOptions" hidden>
+            <label for="geofenceDwellMinutesInput">Remind after <span class="input-suffix">minutes outside</span></label>
+            <input id="geofenceDwellMinutesInput" type="number" min="5" max="10080" step="1" value="30">
+            <p class="settings-hint">A reminder is generated only when another fresh report still shows the tracker outside. Silence or a long report gap does not trigger it.</p>
+          </div>
+          <p class="settings-hint">Email alerts are off by default. When enabled, notices go only to recipients already configured in PingRelay. Messages contain the zone name and report time, not coordinates.</p>
         </section>
         <div class="settings-error" id="geofenceError" role="alert"></div>
       </div>
