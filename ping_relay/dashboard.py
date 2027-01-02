@@ -51,6 +51,7 @@ from .geofences import (
     recent_geofence_events,
     remove_geofence_state,
     reset_geofence_monitoring_state,
+    reset_geofence_dwell_tracking_state,
     save_geofences,
     validate_geofence,
 )
@@ -1523,8 +1524,14 @@ def run_dashboard(
                                 existing.get(field) != zone.get(field)
                                 for field in ("type", "center", "radius_meters", "vertices", "path", "width_meters", "enabled")
                             )
+                            dwell_settings_changed = (
+                                existing.get("dwell_enabled", False) != zone.get("dwell_enabled", False)
+                                or existing.get("dwell_minutes") != zone.get("dwell_minutes")
+                            )
                             if geometry_changed:
                                 reset_geofence_monitoring_state(geofence_state_path(root), zone["id"])
+                            elif dwell_settings_changed:
+                                reset_geofence_dwell_tracking_state(geofence_state_path(root), zone["id"])
                             zones = [zone if item["id"] == zone["id"] else item for item in zones]
                         else:
                             zones.append(zone)
