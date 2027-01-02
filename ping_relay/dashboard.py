@@ -399,6 +399,7 @@ def _dashboard_status_payload(
         tracker_results.append({
             "id": entry["id"],
             "name": entry["name"],
+            "device_type": entry.get("device_type", "find_my_accessory"),
             "enabled": True,
             "location": status,
         })

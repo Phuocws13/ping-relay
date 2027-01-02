@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.20.0] - 2027-01-02
+
+- Added explicit hardware profiles for Apple AirTag, UGREEN FineTrack, generic Find My network accessories, and unknown trackers.
+- Exposed tracker type in the dashboard tracker switcher without changing tracker IDs, source files, or history.
+- Kept both device types on the existing JSON bridge; no unsupported direct Apple Find My API or account/session access is claimed.
+- Added configuration validation and regression coverage for supported profiles and legacy configurations.
+
+
 All notable project changes are recorded here.
 
 ## [1.19.0] - 2027-01-02

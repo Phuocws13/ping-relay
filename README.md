@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.19.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.20.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -23,6 +23,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
 - Optional multiple tracker support with independent source files, report freshness policies, map markers, email selection, and location-history streams. A normal installation uses one implicit `default` tracker; a `trackers` array is only needed when a second tracker is actually added.
+- Explicit tracker profiles for Apple AirTag, UGREEN FineTrack (including 45297 / CM816), other Find My network accessories, and unknown devices. Profiles identify hardware in the dashboard; they do not provide direct Apple location retrieval, so the existing local JSON bridge remains the active input.
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, observed-report route playback, stop/trip insights, an optional quality-filtered density heatmap, and CSV/GPX exports. Detected stop centers open in Google Maps, and trips offer Google Maps direction suggestions; these are not reconstructed tracker routes. Long report gaps remain unconnected.
 - Optional location-quality metadata: horizontal accuracy, source quality flags, grouped sample count, and coarse battery status. Missing metadata remains unknown rather than being invented.
@@ -55,6 +56,8 @@ PingRelay map dashboard + authenticated API
         v
 Raspberry Pi Zero 2 W
 ```
+
+**Tracker compatibility:** Apple documents support for AirTag and compatible third-party Find My accessories. UGREEN identifies model 45297 / CM816 as Find My certified. PingRelay's device profile is descriptive metadata only: it does not connect to an Apple location API, and the local JSON bridge remains the active location input.
 
 The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider and records each unique real report; the browser does not need to be open. Configured geofences also wake this worker even when history collection is off. New, recent reports are tested against each zone and generate local entry/exit events and visit-duration records. Circle boundaries use a small hysteresis margin to reduce repeated alerts from location jitter. The first observation establishes a baseline rather than generating a false arrival, and gaps longer than two hours are re-baselined rather than guessed. History playback and Movement Insights continue to summarize reported sightings only: neither a visit nor a line between reports proves continuous presence or reconstructs the route taken. Authenticated CSV and GPX downloads let you keep a separate copy of recorded points. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 

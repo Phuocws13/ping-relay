@@ -677,7 +677,9 @@
     for (const entry of enabled) {
       const option = document.createElement("option");
       option.value = String(entry.id);
-      option.textContent = String(entry.name || entry.id);
+      const typeLabels = { apple_airtag: "Apple AirTag", ugreen_finetrack: "UGREEN FineTrack", find_my_accessory: "Find My accessory", unknown: "Unknown tracker" };
+      const typeLabel = typeLabels[entry.device_type] || typeLabels.unknown;
+      option.textContent = String(entry.name || entry.id) + " · " + typeLabel;
       selector.appendChild(option);
     }
     const storedAvailable = enabled.some((entry) => entry.id === selectedTrackerId);
