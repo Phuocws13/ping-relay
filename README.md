@@ -4,7 +4,7 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.25.1.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
+> **Current version: 1.26.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -349,10 +349,13 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 ## Security and privacy
 
 - Keep `.env`, `config.json`, live location data, dashboard settings, activity data, geofence definitions/state, and logs out of Git.
-- Keep the API bearer token, password hash, SMTP secret, and all local state private. Dashboard passwords are verified with PBKDF2-SHA256 and a unique random salt; plaintext passwords are never written to disk.
+- Keep the API bearer token, password hash, SMTP secret, and all local state private.
+- The GitHub Actions Python setup action is pinned to a verified full commit SHA rather than a mutable version tag. Newly generated dashboard password hashes use PBKDF2-HMAC-SHA256 with 600,000 iterations and a unique 16-byte random salt; plaintext passwords are never written to disk. Existing 310,000-iteration hashes remain valid. After upgrading, run `./ping-relay setup-login` with the same password to generate a stronger hash, then restart the service.
 - Browser sessions use an HttpOnly, SameSite=Strict cookie, expire after 30 minutes of inactivity or 12 hours maximum, and are invalidated when the service restarts. Failed logins are rate-limited.
 - Mutating browser requests are checked for same-origin; the API still accepts bearer tokens for existing trusted integrations.
+- The dashboard limits concurrent HTTP handlers to eight, applies a 15-second socket timeout, and returns HTTP 503 with a short retry hint when all handler slots are busy. Login password checks are serialized separately from the dashboard state lock to limit CPU contention on the Pi.
 - Bind only to a Tailscale IP or loopback. Do not bind to `0.0.0.0` or forward the port from your router.
+- The supplied systemd units use `UMask=0077` so newly created service files default to owner-only permissions; sensitive files are additionally created with explicit restrictive modes.
 - `/health` is unauthenticated and returns only basic service health. `/api/session` exposes only whether the browser has a valid session; dashboard data and controls under `/api/*` require a session or valid bearer token.
 - The HTML login screen and local app assets contain no live location/settings data. The dashboard shell is hidden and inert until sign-in succeeds. Map-library CDN requests and OpenStreetMap tile requests begin only after authentication.
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
+import socket
 import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler
 from zoneinfo import ZoneInfo
 
 from ping_relay.history import read_location_history
@@ -23,6 +27,9 @@ from ping_relay.dashboard import (
     _read_activity,
     _save_dashboard_settings,
     _validate_settings_update,
+    _BoundedThreadingHTTPServer,
+    _check_login_password,
+    _reserve_login_attempt,
     hash_dashboard_password,
     verify_dashboard_password,
     _history_date_window,
@@ -62,6 +69,113 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(verify_dashboard_password(password, first))
         self.assertFalse(verify_dashboard_password("wrong password", first))
         self.assertFalse(verify_dashboard_password(password, "not-a-valid-hash"))
+
+    def test_password_hash_uses_600k_iterations_and_keeps_legacy_hashes_valid(self):
+        password = "correct horse battery staple 2027"
+        current = hash_dashboard_password(password)
+        self.assertEqual(int(current.split("$")[1]), 600_000)
+        self.assertTrue(verify_dashboard_password(password, current))
+
+        salt = b"legacy-dashboard-salt"
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000)
+        salt_text = base64.urlsafe_b64encode(salt).decode("ascii").rstrip("=")
+        digest_text = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        legacy = "pbkdf2_sha256$310000$" + salt_text + "$" + digest_text
+        self.assertTrue(verify_dashboard_password(password, legacy))
+
+    def test_login_attempts_are_reserved_and_rate_limited_per_client(self):
+        shared = {"lock": threading.RLock(), "login_failures": {}}
+        start = 10_000.0
+        for offset in range(5):
+            self.assertIsNone(_reserve_login_attempt(shared, "100.100.0.1", start + offset))
+        retry_after = _reserve_login_attempt(shared, "100.100.0.1", start + 5)
+        self.assertIsNotNone(retry_after)
+        self.assertGreater(retry_after, 0)
+        self.assertIsNone(_reserve_login_attempt(shared, "100.100.0.1", start + 305))
+
+        for index in range(140):
+            _reserve_login_attempt(shared, f"100.100.0.{index + 2}", start + 1_000 + index)
+        self.assertLessEqual(len(shared["login_failures"]), 128)
+        self.assertIn("100.100.0.141", shared["login_failures"])
+
+    def test_password_checks_are_serialized_separately_from_dashboard_state(self):
+        shared = {"password_check_lock": threading.Lock()}
+        active = 0
+        maximum_active = 0
+        state_lock = threading.Lock()
+        first_entered = threading.Event()
+        release_first = threading.Event()
+        second_entered = threading.Event()
+        calls = 0
+
+        def slow_verify(_password, _encoded):
+            nonlocal active, maximum_active, calls
+            with state_lock:
+                calls += 1
+                active += 1
+                maximum_active = max(maximum_active, active)
+                if calls == 1:
+                    first_entered.set()
+                else:
+                    second_entered.set()
+            release_first.wait(1)
+            with state_lock:
+                active -= 1
+            return True
+
+        results = []
+        with patch("ping_relay.dashboard.verify_dashboard_password", side_effect=slow_verify):
+            first = threading.Thread(target=lambda: results.append(_check_login_password(shared, "password", "hash")))
+            second = threading.Thread(target=lambda: results.append(_check_login_password(shared, "password", "hash")))
+            first.start()
+            self.assertTrue(first_entered.wait(1))
+            second.start()
+            self.assertFalse(second_entered.wait(0.05))
+            release_first.set()
+            first.join(1)
+            second.join(1)
+
+        self.assertEqual(maximum_active, 1)
+        self.assertEqual(results, [True, True])
+
+    def test_dashboard_http_server_limits_workers_and_sets_socket_timeout(self):
+        server = _BoundedThreadingHTTPServer(
+            ("127.0.0.1", 0), BaseHTTPRequestHandler, max_workers=1
+        )
+        client = None
+        accepted = None
+        server_side = peer = None
+        slot_held = False
+        try:
+            self.assertEqual(server.max_workers, 1)
+            self.assertEqual(server.request_queue_size, 16)
+            client = socket.create_connection(server.server_address, timeout=1)
+            accepted, _ = server.get_request()
+            self.assertEqual(accepted.gettimeout(), server.request_timeout_seconds)
+            server.shutdown_request(accepted)
+            accepted = None
+
+            self.assertTrue(server._worker_slots.acquire(blocking=False))
+            slot_held = True
+            server_side, peer = socket.socketpair()
+            server.process_request(server_side, ("127.0.0.1", 12345))
+            server_side = None
+            response = peer.recv(1024)
+            self.assertIn(b"503 Service Unavailable", response)
+            self.assertIn(b"Retry-After: 2", response)
+            self.assertIn(b"server_busy", response)
+        finally:
+            if slot_held:
+                server._worker_slots.release()
+            if accepted is not None:
+                server.shutdown_request(accepted)
+            if server_side is not None:
+                server_side.close()
+            if peer is not None:
+                peer.close()
+            if client is not None:
+                client.close()
+            server.server_close()
 
     def test_dashboard_password_hash_rejects_short_password(self):
         with self.assertRaises(ValueError):
@@ -565,6 +679,24 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('if request_path.startswith("/api/") and not self._require_auth():', self.server)
         self.assertIn("SMTP connectivity is not probed", self.html)
         self.assertIn("Tailscale daemon connectivity is not queried", self.html)
+
+    def test_deployment_and_ci_use_private_file_defaults_and_pinned_actions(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "systemd" / "ping-relay.service").read_text(encoding="utf-8")
+        send_service = (root / "systemd" / "ping-relay-send.service").read_text(encoding="utf-8")
+        workflow = (root / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        self.assertIn("UMask=0077", service)
+        self.assertIn("UMask=0077", send_service)
+        self.assertIn("uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", workflow)
+        self.assertNotIn("uses: actions/setup-python@v", workflow)
+
+    def test_http_security_policy_restricts_navigation_and_preserves_map_tiles(self):
+        self.assertIn('self.send_header("Referrer-Policy", "no-referrer")', self.server)
+        self.assertIn("form-action 'self'; frame-src 'none'; frame-ancestors 'none'", self.server)
+        self.assertIn("https://server.arcgisonline.com https://tiles.maps.eox.at", self.server)
+        self.assertIn("request_timeout_seconds = 15", self.server)
+        self.assertIn("request_queue_size = 16", self.server)
+        self.assertIn("Retry-After: 2", self.server)
 
     def test_public_session_probe_does_not_disclose_dashboard_username(self):
         self.assertIn('"authenticated": bool(username)', self.server)
