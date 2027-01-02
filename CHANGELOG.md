@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.27.0] - 2027-01-02
+
+- Reworked geofence dashboard summaries to read the state document once and group visits/events by zone in a single pass.
+- Indexed the newest open visit per tracker/geofence during evaluation, replacing repeated reverse scans through retained visits.
+- Skipped geofence state-file writes when reports are duplicate and no retention cleanup is needed.
+- Streamed location history once into a bounded 20,000-line window, removed the redundant full-file read, and cached timestamp sort keys.
+- Reused the already-loaded geofence definitions in the background collector.
+- Added regression tests for summary parity, one-read aggregation, no-op writes, and single-pass history compaction.
+
+
 ## [1.26.0] - 2027-01-02
 
 - Raised newly generated dashboard password hashes to PBKDF2-HMAC-SHA256 with 600,000 iterations; existing encoded hashes remain compatible.

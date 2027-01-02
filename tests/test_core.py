@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -232,6 +233,60 @@ class CoreTests(unittest.TestCase):
             )
             self.assertEqual(total, 2)
             self.assertEqual([item["longitude"] for item in entries], [106.2, 106.3])
+
+    def test_location_history_query_streams_once_and_compacts_invalid_lines(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            entries = [
+                {
+                    "device_name": "Tracker",
+                    "latitude": 10.1,
+                    "longitude": 106.1,
+                    "last_reported_at": "2027-01-05T10:00:00+00:00",
+                    "recorded_at": "2027-01-05T10:01:00+00:00",
+                    "source": "fixture",
+                },
+                "not valid JSON",
+                {
+                    "device_name": "Expired",
+                    "latitude": 10.2,
+                    "longitude": 106.2,
+                    "last_reported_at": "2026-12-01T10:00:00+00:00",
+                    "recorded_at": "2026-12-01T10:01:00+00:00",
+                    "source": "fixture",
+                },
+                {
+                    "device_name": "Tracker",
+                    "latitude": 10.3,
+                    "longitude": 106.3,
+                    "last_reported_at": "2027-01-04T10:00:00+00:00",
+                    "recorded_at": "2027-01-04T10:01:00+00:00",
+                    "source": "fixture",
+                },
+            ]
+            path.write_text(
+                json.dumps(entries[0]) + "\n" + entries[1] + "\n"
+                + json.dumps(entries[2]) + "\n" + json.dumps(entries[3]) + "\n",
+                encoding="utf-8",
+            )
+            now = datetime(2027, 1, 5, 12, 0, tzinfo=timezone.utc)
+            original_open = Path.open
+            opened = []
+
+            def counted_open(target, *args, **kwargs):
+                if target == path:
+                    opened.append(target)
+                return original_open(target, *args, **kwargs)
+
+            with patch.object(Path, "open", autospec=True, side_effect=counted_open):
+                selected, total = query_location_history(path, retention_days=7, now=now)
+
+            self.assertEqual(len(opened), 1)
+            self.assertEqual(total, 2)
+            self.assertEqual([entry["longitude"] for entry in selected], [106.3, 106.1])
+            compacted = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(compacted), 2)
+            self.assertTrue(all(json.loads(line)["device_name"] == "Tracker" for line in compacted))
 
     def test_location_history_exports_csv_and_gpx_safely(self):
         import csv

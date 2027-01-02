@@ -4,7 +4,7 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.26.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
+> **Current version: 1.27.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -26,9 +26,10 @@ Ping-relay is a lightweight, self-hosted location reporting dashboard and notifi
 - Optional multiple tracker support with independent source files, report freshness policies, map markers, email selection, and location-history streams. A normal installation uses one implicit `default` tracker; a `trackers` array is only needed when a second tracker is actually added.
 - Explicit tracker profiles for Apple AirTag, UGREEN FineTrack (including 45297 / CM816), other Find My network accessories, and unknown devices. Profiles identify hardware in the dashboard; they do not provide direct Apple location retrieval, so the existing local JSON bridge remains the active input.
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
+- History queries stream the JSONL file once, retain only the bounded latest 20,000 rows in memory, compact invalid/expired entries, and parse sort timestamps once per entry.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, observed-report route playback, stop/trip insights, an optional quality-filtered density heatmap, and CSV/GPX exports. Detected stop centers open in Google Maps, and trips offer Google Maps direction suggestions; these are not reconstructed tracker routes. Long report gaps remain unconnected.
 - Optional location-quality metadata: horizontal accuracy, source quality flags, grouped sample count, and coarse battery status. Missing metadata remains unknown rather than being invented.
-- Geofence monitoring runs in the service background even when Location History collection is disabled. It uses only new, recent, quality-checked reports, establishes a baseline on the first observation, re-baselines after long gaps, and keeps a 30-day local visit/event history.
+- Geofence monitoring runs in the service background even when Location History collection is disabled. Dashboard geofence summaries are grouped from one state-file read, and repeated reports do not rewrite unchanged state; the background collector reuses the geofence definitions it has already loaded. It uses only new, recent, quality-checked reports, establishes a baseline on the first observation, re-baselines after long gaps, and keeps a 30-day local visit/event history.
 - Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.

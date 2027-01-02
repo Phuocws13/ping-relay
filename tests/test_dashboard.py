@@ -992,6 +992,12 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         preset_code = self.javascript[preset_start:preset_end]
         self.assertNotIn('geofenceVisitZoneInput', preset_code)
 
+    def test_geofence_dashboard_uses_single_pass_summary_and_reuses_loaded_zones(self):
+        self.assertIn("def geofence_dashboard_summary(", self.server)
+        self.assertIn("zones=zones", self.server)
+        self.assertIn("state_summary, zone_summaries = geofence_dashboard_summary(", self.server)
+        self.assertNotIn("all_visits = geofence_visits(", self.server)
+
     def test_geofence_event_history_filters_and_coordinate_free_export_are_wired(self):
         self.assertIn('id="geofenceEventList"', self.html)
         self.assertIn('id="geofenceEventStatus"', self.html)

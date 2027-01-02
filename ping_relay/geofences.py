@@ -395,7 +395,18 @@ def evaluate_geofences(
     if not isinstance(states, dict) or not isinstance(events, list) or not isinstance(visits, list):
         raise GeofenceError("Stored geofence state has an invalid structure")
 
+    # Index the newest open visit per zone once; the evaluator previously
+    # rescanned the full visit list for every zone transition and refresh.
+    open_visits_by_key: dict[str, dict[str, Any]] = {}
+    for visit in reversed(visits):
+        if not isinstance(visit, dict) or visit.get("tracker_id") != tracker_id or visit.get("exit_at") is not None:
+            continue
+        zone_id = visit.get("geofence_id")
+        if isinstance(zone_id, str):
+            open_visits_by_key.setdefault(tracker_id + "::" + zone_id, visit)
+
     created: list[dict[str, Any]] = []
+    state_changed = False
     for zone in zones:
         if not zone.get("enabled", True) or zone.get("tracker_id") != tracker_id:
             continue
@@ -406,6 +417,7 @@ def evaluate_geofences(
         if prior_time is not None and timestamp <= prior_time:
             continue
 
+        state_changed = True
         latitude = float(report["latitude"])
         longitude = float(report["longitude"])
         is_inside = geofence_contains(zone, latitude, longitude, was_inside)
@@ -413,17 +425,15 @@ def evaluate_geofences(
         baseline = prior is None or (gap_minutes is not None and gap_minutes > max_gap_minutes)
         if baseline:
             if prior is not None:
-                for visit in reversed(visits):
-                    if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
-                            and visit.get("exit_at") is None):
-                        visit["status"] = "interrupted"
-                        visit["observed_until"] = prior_time.isoformat() if prior_time else None
-                        visit_start = _aware_time(visit.get("entry_at"))
-                        if visit_start is not None and prior_time is not None:
-                            visit["duration_minutes"] = _duration_minutes(visit_start, prior_time)
-                        break
+                open_visit = open_visits_by_key.pop(key, None)
+                if open_visit is not None:
+                    open_visit["status"] = "interrupted"
+                    open_visit["observed_until"] = prior_time.isoformat() if prior_time else None
+                    visit_start = _aware_time(open_visit.get("entry_at"))
+                    if visit_start is not None and prior_time is not None:
+                        open_visit["duration_minutes"] = _duration_minutes(visit_start, prior_time)
             if is_inside:
-                visits.append({
+                visit = {
                     "id": uuid.uuid4().hex,
                     "tracker_id": tracker_id,
                     "tracker_name": tracker_name,
@@ -435,7 +445,9 @@ def evaluate_geofences(
                     "status": "inside",
                     "estimated_start": True,
                     "last_observed_at": timestamp.isoformat(),
-                })
+                }
+                visits.append(visit)
+                open_visits_by_key[key] = visit
             states[key] = {
                 "inside": is_inside,
                 "last_reported_at": timestamp.isoformat(),
@@ -472,6 +484,7 @@ def evaluate_geofences(
                     "last_observed_at": timestamp.isoformat(),
                 }
                 visits.append(visit)
+                open_visits_by_key[key] = visit
                 states[key]["visit_started_at"] = timestamp.isoformat()
                 states[key]["outside_since"] = None
                 states[key]["dwell_notified_at"] = None
@@ -480,15 +493,13 @@ def evaluate_geofences(
                 if visit_start is not None:
                     duration = _duration_minutes(visit_start, timestamp)
                     event["duration_minutes"] = duration
-                    for visit in reversed(visits):
-                        if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
-                                and visit.get("exit_at") is None):
-                            visit["exit_at"] = timestamp.isoformat()
-                            visit["last_observed_at"] = timestamp.isoformat()
-                            visit["duration_minutes"] = duration
-                            visit["status"] = "completed"
-                            event["estimated_start"] = bool(visit.get("estimated_start"))
-                            break
+                    open_visit = open_visits_by_key.pop(key, None)
+                    if open_visit is not None:
+                        open_visit["exit_at"] = timestamp.isoformat()
+                        open_visit["last_observed_at"] = timestamp.isoformat()
+                        open_visit["duration_minutes"] = duration
+                        open_visit["status"] = "completed"
+                        event["estimated_start"] = bool(open_visit.get("estimated_start"))
                 states[key]["visit_started_at"] = None
                 states[key]["outside_since"] = timestamp.isoformat()
                 states[key]["dwell_notified_at"] = None
@@ -500,11 +511,9 @@ def evaluate_geofences(
         if is_inside:
             states[key]["outside_since"] = None
             states[key]["dwell_notified_at"] = None
-            for visit in reversed(visits):
-                if (visit.get("tracker_id") == tracker_id and visit.get("geofence_id") == zone["id"]
-                        and visit.get("exit_at") is None and visit.get("status") == "inside"):
-                    visit["last_observed_at"] = timestamp.isoformat()
-                    break
+            open_visit = open_visits_by_key.get(key)
+            if open_visit is not None and open_visit.get("status") == "inside":
+                open_visit["last_observed_at"] = timestamp.isoformat()
         else:
             outside_since = _aware_time(states[key].get("outside_since"))
             if outside_since is None:
@@ -530,17 +539,23 @@ def evaluate_geofences(
                     states[key]["dwell_notified_at"] = timestamp.isoformat()
 
     cutoff = current - timedelta(days=_EVENT_RETENTION_DAYS)
-    document["events"] = [
-        event for event in events
-        if _aware_time(event.get("timestamp")) is not None
-        and _aware_time(event.get("timestamp")) >= cutoff
-    ][-_MAX_GEOFENCE_EVENTS:]
-    document["visits"] = [
-        visit for visit in visits
-        if _aware_time(visit.get("entry_at")) is not None
-        and (_aware_time(visit.get("entry_at")) >= cutoff or visit.get("exit_at") is None)
-    ][-_MAX_VISITS:]
-    _atomic_write(state_path, document)
+    retained_events: list[dict[str, Any]] = []
+    for event in events:
+        occurred_at = _aware_time(event.get("timestamp"))
+        if occurred_at is not None and occurred_at >= cutoff:
+            retained_events.append(event)
+    retained_events = retained_events[-_MAX_GEOFENCE_EVENTS:]
+
+    retained_visits: list[dict[str, Any]] = []
+    for visit in visits:
+        entered_at = _aware_time(visit.get("entry_at"))
+        if entered_at is not None and (entered_at >= cutoff or visit.get("exit_at") is None):
+            retained_visits.append(visit)
+    retained_visits = retained_visits[-_MAX_VISITS:]
+    if state_changed or len(retained_events) != len(events) or len(retained_visits) != len(visits):
+        document["events"] = retained_events
+        document["visits"] = retained_visits
+        _atomic_write(state_path, document)
     return created
 
 
@@ -643,6 +658,99 @@ def recent_geofence_events(state_path: Path, tracker_id: str,
     ]
     selected.sort(key=lambda item: str(item.get("timestamp", "")), reverse=True)
     return selected[:max(1, min(200, limit))]
+
+
+def geofence_dashboard_summary(
+    state_path: Path,
+    zones: list[dict[str, Any]],
+    tracker_id: str,
+    *,
+    visit_limit: int = 20,
+    event_limit: int = 20,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Read geofence state once and aggregate dashboard summaries in one pass."""
+    if isinstance(visit_limit, bool) or not isinstance(visit_limit, int) or visit_limit < 1:
+        raise GeofenceError("visit_limit must be a positive integer")
+    if isinstance(event_limit, bool) or not isinstance(event_limit, int) or event_limit < 1:
+        raise GeofenceError("event_limit must be a positive integer")
+
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    events = document.get("events", [])
+    visits = document.get("visits", [])
+    if not isinstance(events, list):
+        raise GeofenceError("Stored geofence events have an invalid structure")
+    if not isinstance(visits, list):
+        raise GeofenceError("Stored geofence visits have an invalid structure")
+
+    zone_ids = {
+        zone["id"] for zone in zones
+        if zone.get("tracker_id") == tracker_id and isinstance(zone.get("id"), str)
+    }
+    state_summary: dict[str, dict[str, Any]] = {}
+    if isinstance(states, dict):
+        for zone_id in zone_ids:
+            state = states.get(tracker_id + "::" + zone_id)
+            if isinstance(state, dict):
+                state_summary[zone_id] = {
+                    "inside": bool(state.get("inside")),
+                    "last_reported_at": state.get("last_reported_at"),
+                    "visit_started_at": state.get("visit_started_at"),
+                    "outside_since": state.get("outside_since"),
+                    "dwell_notified_at": state.get("dwell_notified_at"),
+                }
+
+    visits_by_zone: dict[str, list[dict[str, Any]]] = {zone_id: [] for zone_id in zone_ids}
+    for visit in visits:
+        if not isinstance(visit, dict) or visit.get("tracker_id") != tracker_id:
+            continue
+        zone_id = visit.get("geofence_id")
+        if not isinstance(zone_id, str) or zone_id not in visits_by_zone:
+            continue
+        entered = _aware_time(visit.get("entry_at"))
+        if entered is None:
+            continue
+        exited = _aware_time(visit.get("exit_at"))
+        observed_until = _aware_time(visit.get("observed_until"))
+        last_observed = _aware_time(visit.get("last_observed_at")) or entered
+        item = dict(visit)
+        if exited is None:
+            if item.get("status") == "interrupted":
+                item["duration_minutes"] = (
+                    _duration_minutes(entered, observed_until)
+                    if observed_until is not None else int(item.get("duration_minutes") or 0)
+                )
+            else:
+                # A stale tracker must not accrue wall-clock visit duration.
+                item["duration_minutes"] = _duration_minutes(entered, last_observed)
+                item["status"] = "last_seen_inside"
+        visits_by_zone[zone_id].append(item)
+
+    events_by_zone: dict[str, list[dict[str, Any]]] = {zone_id: [] for zone_id in zone_ids}
+    for event in events:
+        if not isinstance(event, dict) or event.get("tracker_id") != tracker_id:
+            continue
+        zone_id = event.get("geofence_id")
+        if isinstance(zone_id, str) and zone_id in events_by_zone:
+            events_by_zone[zone_id].append(dict(event))
+
+    visit_display_limit = min(1000, visit_limit)
+    event_display_limit = min(200, event_limit)
+    summaries: dict[str, dict[str, Any]] = {}
+    for zone_id in zone_ids:
+        zone_visits = visits_by_zone[zone_id]
+        zone_visits.sort(key=lambda item: item["entry_at"], reverse=True)
+        zone_events = events_by_zone[zone_id]
+        zone_events.sort(key=lambda item: str(item.get("timestamp", "")), reverse=True)
+        summaries[zone_id] = {
+            "visit_count": len(zone_visits),
+            "total_visit_minutes": sum(
+                int(visit.get("duration_minutes") or 0) for visit in zone_visits
+            ),
+            "visits": zone_visits[:visit_display_limit],
+            "recent_events": zone_events[:event_display_limit],
+        }
+    return state_summary, summaries
 
 
 def reset_geofence_monitoring_state(state_path: Path, geofence_id: str) -> None:
