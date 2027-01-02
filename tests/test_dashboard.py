@@ -677,6 +677,25 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('item["current_state"] = None', self.server)
         self.assertIn("Only monitor a tracker you own or whose location has been knowingly shared with you.", self.html)
 
+    def test_polygon_editor_and_geofence_visit_report_are_wired_without_coordinates(self):
+        self.assertIn('id="geofenceShapeInput"', self.html)
+        self.assertIn('id="geofenceDrawPolygon"', self.html)
+        self.assertIn('id="geofenceDrawingPanel"', self.html)
+        self.assertIn('id="geofenceDrawingFinish"', self.html)
+        self.assertIn('id="geofenceVisitFromInput"', self.html)
+        self.assertIn('id="geofenceVisitToInput"', self.html)
+        self.assertIn('id="geofenceVisitZoneInput"', self.html)
+        self.assertIn('id="exportGeofenceVisitsCsv"', self.html)
+        self.assertIn("function beginGeofenceDrawing()", self.javascript)
+        self.assertIn("function finishGeofenceDrawing()", self.javascript)
+        self.assertIn('params.set("geofence_id", zoneId)', self.javascript)
+        self.assertIn("visit.duration_minutes", self.javascript)
+        csv_function = self.javascript.split("function exportGeofenceVisitsCsv()", 1)[1].split("function updateGeofenceShapeFields()", 1)[0]
+        self.assertNotIn("latitude", csv_function)
+        self.assertNotIn("longitude", csv_function)
+        self.assertIn(".map-drawing-panel", self.css)
+        self.assertIn(".geofence-report-row", self.css)
+
     def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
         self.assertIn("def _dashboard_status_payload(", self.server)
         self.assertIn('"active_tracker_id": selected["id"]', self.server)

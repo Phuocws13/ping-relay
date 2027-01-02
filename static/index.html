@@ -67,6 +67,23 @@
           <p class="settings-hint">Only monitor a tracker you own or whose location has been knowingly shared with you.</p>
           <div class="geofence-list" id="geofenceList"></div>
           <p class="history-route-note">Entry and exit alerts use new, recent reports only. A first observation establishes a baseline, and long report gaps are not treated as boundary crossings.</p>
+          <section class="geofence-report" aria-labelledby="geofenceVisitHeading">
+            <h3 id="geofenceVisitHeading">Visit report</h3>
+            <div class="history-filters geofence-report-filters" aria-label="Filter geofence visits">
+              <label class="history-date-field" for="geofenceVisitFromInput">From<input id="geofenceVisitFromInput" type="date"></label>
+              <label class="history-date-field" for="geofenceVisitToInput">To<input id="geofenceVisitToInput" type="date"></label>
+              <label class="history-date-field" for="geofenceVisitZoneInput">Zone
+                <select id="geofenceVisitZoneInput"><option value="">All zones</option></select>
+              </label>
+              <button class="history-apply" id="applyGeofenceVisitFilter" type="button">Apply</button>
+            </div>
+            <div class="history-export-actions geofence-visit-export">
+              <button type="button" id="exportGeofenceVisitsCsv" class="history-export-button" disabled>Download visits CSV</button>
+            </div>
+            <p class="history-route-stats" id="geofenceVisitStatus">Choose a date range to review observed visits.</p>
+            <div class="geofence-visits-list" id="geofenceVisitList"><div class="empty-activity">No visit report loaded.</div></div>
+            <p class="history-route-note">Visit times span observed reports only. A missing report does not prove continuous presence or absence.</p>
+          </section>
         </section>
 
         <details class="activity-section activity-disclosure" id="activityDisclosure">
@@ -130,6 +147,16 @@
 
     <main class="map-panel">
       <div id="map" class="map-canvas" aria-label="Interactive tracker map"></div>
+      <div class="map-drawing-panel" id="geofenceDrawingPanel" role="region" aria-label="Polygon drawing controls" hidden>
+        <div class="map-drawing-heading"><strong>Draw polygon area</strong><span id="geofenceDrawingCount">0 / 500 corners</span></div>
+        <p>Click the map to add corners. Add at least three points, then finish.</p>
+        <div class="map-drawing-actions">
+          <button type="button" id="geofenceDrawingUndo" disabled>Undo</button>
+          <button type="button" id="geofenceDrawingClear" disabled>Clear</button>
+          <button type="button" id="geofenceDrawingCancel">Cancel</button>
+          <button type="button" id="geofenceDrawingFinish" class="primary-button">Finish</button>
+        </div>
+      </div>
       <div class="map-topbar" role="region" aria-label="Map search and navigation">
         <button class="map-menu-toggle" id="mapMenuButton" type="button" aria-label="Open navigation drawer" title="Open navigation drawer" aria-expanded="false" aria-controls="detailsPanel" aria-keyshortcuts="D">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -305,17 +332,27 @@
           <h3>Boundary</h3>
           <label for="geofenceNameInput">Zone name</label>
           <input id="geofenceNameInput" type="text" maxlength="60" placeholder="Home, school, or another place" required>
-          <label>Shape</label>
-          <div class="readonly-row"><span>Circle</span><strong>Centre + radius</strong></div>
-          <div class="geofence-coordinate-grid">
-            <label for="geofenceLatitudeInput">Latitude</label>
-            <label for="geofenceLongitudeInput">Longitude</label>
-            <input id="geofenceLatitudeInput" type="number" min="-90" max="90" step="any" required>
-            <input id="geofenceLongitudeInput" type="number" min="-180" max="180" step="any" required>
+          <label for="geofenceShapeInput">Shape</label>
+          <select id="geofenceShapeInput">
+            <option value="circle">Circle</option>
+            <option value="polygon">Polygon area</option>
+          </select>
+          <div id="geofenceCircleFields">
+            <div class="geofence-coordinate-grid">
+              <label for="geofenceLatitudeInput">Latitude</label>
+              <label for="geofenceLongitudeInput">Longitude</label>
+              <input id="geofenceLatitudeInput" type="number" min="-90" max="90" step="any" required>
+              <input id="geofenceLongitudeInput" type="number" min="-180" max="180" step="any" required>
+            </div>
+            <label for="geofenceRadiusInput">Radius <span class="input-suffix">metres</span></label>
+            <input id="geofenceRadiusInput" type="number" min="10" max="100000" step="1" value="300" required>
+            <p class="settings-hint">Crowdsourced tag locations can jump between sightings. Start with a generous radius and adjust after reviewing visits.</p>
           </div>
-          <label for="geofenceRadiusInput">Radius <span class="input-suffix">metres</span></label>
-          <input id="geofenceRadiusInput" type="number" min="10" max="100000" step="1" value="300" required>
-          <p class="settings-hint">Crowdsourced tag locations can jump between sightings. Start with a generous radius and adjust after reviewing visits.</p>
+          <div id="geofencePolygonFields" hidden>
+            <p class="settings-hint">Draw an area by clicking at least three corners on the map. The first corner is connected to the last when you finish.</p>
+            <div class="readonly-row"><span>Polygon corners</span><strong id="geofencePolygonPointCount">0 of 500</strong></div>
+            <button type="button" class="secondary-button" id="geofenceDrawPolygon">Draw on map</button>
+          </div>
         </section>
         <section class="settings-group">
           <h3>Alerts</h3>

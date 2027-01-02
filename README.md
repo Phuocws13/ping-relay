@@ -4,12 +4,12 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.10.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.11.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
 - Full-viewport, Google Maps-inspired map workspace with one menu button, a floating coordinate search, compact Tracker/History/Geofences/Activity shortcuts, and an on-demand details drawer on desktop and mobile.
-- Private local geofences with circle and polygon boundaries, entry/exit events, visit durations, map overlays, and optional email alerts that are off by default.
+- Private local geofences with circle and polygon boundaries, map-based polygon drawing/editing, entry/exit events, date-filtered visit reports, coordinate-free CSV exports, and optional email alerts that are off by default.
 - Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, local Find My library readiness, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
@@ -120,7 +120,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.10.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package (v1.11.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -278,11 +278,11 @@ For manual email delivery with more than one tracker, specify the tracker ID:
 
 ## Geofences and visits
 
-Open **Geofences** in the dashboard drawer to create a circle around a place for the selected tracker. Each zone can record entry and exit events, track visit durations, and optionally send email alerts to the recipients already configured in PingRelay. Email alerts are **off by default** for every new zone. Zones and their visit/event state are stored locally in `data/geofences.json` and `data/geofence_state.json`, with owner-only file permissions; automatic backups include them.
+Open **Geofences** in the dashboard drawer to create a circle or draw a polygon area directly on the map for the selected tracker. Polygon corners can be undone, cleared, and adjusted before saving; existing polygon boundaries can be edited later. Each zone can record entry and exit events, track visit durations, and optionally send email alerts to the recipients already configured in PingRelay. Email alerts are **off by default** for every new zone. Zones and their visit/event state are stored locally in `data/geofences.json` and `data/geofence_state.json`, with owner-only file permissions; automatic backups include them.
 
-The first valid report for a zone establishes the initial inside/outside baseline. It does not produce a false entry or exit alert. Subsequent transitions require a newer, recent report. Reports marked TEST, old, or inaccurate, reports with accuracy worse than 500 metres, and reports older than the selected tracker's freshness limit are ignored. If the gap between observations exceeds two hours, PingRelay re-baselines rather than guessing whether a crossing happened during the gap. Circle boundaries use a hysteresis margin (up to 50 metres, or 20% of the radius) to reduce boundary flapping. Polygon boundaries are supported by the local engine; the current dashboard editor creates circles.
+The first valid report for a zone establishes the initial inside/outside baseline. It does not produce a false entry or exit alert. Subsequent transitions require a newer, recent report. Reports marked TEST, old, or inaccurate, reports with accuracy worse than 500 metres, and reports older than the selected tracker's freshness limit are ignored. If the gap between observations exceeds two hours, PingRelay re-baselines rather than guessing whether a crossing happened during the gap. Circle boundaries use a hysteresis margin (up to 50 metres, or 20% of the radius) to reduce boundary flapping. Polygon boundaries can be drawn and edited in the dashboard. The editor requires at least three distinct, non-repeating corners and rejects zero-area or self-intersecting outlines.
 
-The visit list summarizes the last 30 days. Visit duration is the observed span between the first inside report and the latest inside/exit report; PingRelay does not keep adding time while a tracker is silent. A visit that was already underway when monitoring started is labelled as first seen rather than claiming an observed arrival. Editing a zone's boundary resets its current monitoring baseline but preserves completed visits; deleting a zone removes its saved visit/event history. The authenticated `/api/geofences/visits` endpoint supports date-filtered visit reports.
+The visit report supports date-range and per-zone filters, with a CSV export containing tracker, zone, entry/exit times, observed duration, and status (never coordinates). The visit list defaults to the last 30 days. Visit duration is the observed span between the first inside report and the latest inside/exit report; PingRelay does not keep adding time while a tracker is silent. A visit that was already underway when monitoring started is labelled as first seen rather than claiming an observed arrival. Editing a zone's boundary resets its current monitoring baseline but preserves completed visits; deleting a zone removes its saved visit/event history. The authenticated `/api/geofences/visits` endpoint supports date-filtered visit reports.
 
 Only configure geofences for a tracker you own or whose location has been knowingly shared with you. A visit means that a location report fell inside the boundary; it is not proof that a person was physically present. Crowdsourced Find My reports can be delayed or inaccurate, and PingRelay still does not retrieve Apple Find My reports directly.
 
