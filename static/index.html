@@ -80,6 +80,21 @@
             <button class="history-apply" id="applyHistoryFilter" type="button">Apply</button>
           </div>
           <p class="history-route-stats" id="historyRouteStats">No reports in this date range.</p>
+          <section class="history-insights" id="historyInsights" hidden aria-label="Movement insights">
+            <div class="history-insight-grid">
+              <div class="history-insight-card"><span>Usable reports</span><strong id="historyInsightReports">0</strong></div>
+              <div class="history-insight-card"><span>Stops detected</span><strong id="historyInsightStops">0</strong></div>
+              <div class="history-insight-card"><span>Trips detected</span><strong id="historyInsightTrips">0</strong></div>
+              <div class="history-insight-card"><span>Observed distance*</span><strong id="historyInsightDistance">—</strong></div>
+            </div>
+            <p class="history-insight-note" id="historyInsightNote"></p>
+            <div class="history-insight-list">
+              <h4>Detected stops</h4>
+              <div id="historyStopsList"></div>
+              <h4>Trips between stops</h4>
+              <div id="historyTripsList"></div>
+            </div>
+          </section>
           <div class="history-export-actions" id="historyExportActions" hidden>
             <button type="button" id="exportHistoryCsv" class="history-export-button">Download CSV</button>
             <button type="button" id="exportHistoryGpx" class="history-export-button">Download GPX</button>
