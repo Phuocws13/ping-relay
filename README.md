@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.8.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.9.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -21,9 +21,10 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Clear **waiting**, **unavailable**, **available**, **stale**, and **TEST** report states.
 - Atomic JSON bridge writes, strict finite coordinate validation, UTF-8/size checks, and a separate TEST report generator that cannot be sent as a real location.
 - CLI bridge validator (`validate-location`) and safe simulator (`simulate-location`).
-- Multiple tracker support with independent source files, report freshness policies, map markers, email selection, and location-history streams. Legacy single-tracker installations continue to work as the `default` tracker.
+- Optional multiple tracker support with independent source files, report freshness policies, map markers, email selection, and location-history streams. A normal installation uses one implicit `default` tracker; a `trackers` array is only needed when a second tracker is actually added.
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
-- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, an observed-report route line, selectable points, and timeline playback. Exports the selected date range to CSV or GPX waypoints; GPX does not connect observations into an inferred route.
+- Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, observed-report route playback, stop/trip insights, and CSV/GPX exports. Stop and trip insights are estimates from sightings; long gaps are left unconnected and no continuous GPS route is inferred.
+- Optional location-quality metadata: horizontal accuracy, source quality flags, grouped sample count, and coarse battery status. Missing metadata remains unknown rather than being invented.
 - Scheduled compressed backups of `config.json`, `.env`, and application data, with private filesystem permissions, SHA-256 verification, configurable retention, manual backup commands, and a guarded restore that first creates a safety snapshot.
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
@@ -53,7 +54,7 @@ PingRelay map dashboard + authenticated API
 Raspberry Pi Zero 2 W
 ```
 
-The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Straight line segments connect observed reports only; PingRelay does not infer the path taken between reports. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. GPX exports independent waypoints, not a continuous track. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
+The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider at the dashboard's Automatic refresh interval and records each unique real report; the browser does not need to be open. The history explorer filters reports by local calendar dates, plots the recorded points, and lets you scrub or play them in timestamp order. Movement Insights detects candidate stops from nearby sightings and estimates trips between detected stops. Segments separated by more than two hours are not connected, and low-confidence points are excluded when source metadata marks them inaccurate or reports accuracy worse than 500 metres. These estimates describe observations, not continuous presence or a reconstructed GPS route. Authenticated CSV and GPX downloads let you keep a separate copy of the selected range. GPX exports independent waypoints, not a continuous track. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 
 **Refresh does not force Apple Find My, nearby Apple devices, or the accessory to create a new location report.** Find My is a crowdsourced network, and reports can be delayed or unavailable.
 
@@ -229,7 +230,9 @@ Open **Settings** in the dashboard to configure:
 
 The sender address and SMTP credentials are read-only in the dashboard. Change the sender in `config.json` and SMTP credentials in the protected `.env` file.
 
-## Multiple trackers
+## Multiple trackers (optional)
+
+The normal configuration uses one tracker and does not include a `trackers` array. The existing device and location settings are treated as the implicit `default` tracker. Multi-tracker support remains available for later, but it is not required or activated for a single-tracker setup.
 
 PingRelay supports up to 16 tracker entries. Each tracker has a stable lowercase ID, display name, provider, independent JSON bridge file, freshness threshold, stale policy, and coordinate precision. The dashboard selector switches the detail panel and history stream, while the map can show the latest available marker for every enabled tracker. Email sending is explicitly scoped to the selected tracker.
 
@@ -281,11 +284,16 @@ Until a verified Find My adapter is available, the configured `json_file` provid
   "latitude": 10.123456,
   "longitude": 106.654321,
   "last_reported_at": "2027-01-01T10:15:00+07:00",
-  "source": "Apple Find My network"
+  "source": "Apple Find My network",
+  "accuracy_meters": 25,
+  "sample_count": 3,
+  "is_inaccurate": false,
+  "is_old": false,
+  "battery_status": 1
 }
 ```
 
-Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command.
+Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command. All quality fields are optional: `accuracy_meters` is the source's horizontal error estimate, `sample_count` is the number of sightings represented, `is_inaccurate` and `is_old` are source quality flags, and `battery_status` uses 0=unknown, 1=good, 2=medium, 3=low, 4=critical. Only provide values the upstream source actually reports; PingRelay does not invent a tag battery percentage or accuracy.
 
 Generate a separate test file without touching the configured live bridge:
 
