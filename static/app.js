@@ -962,12 +962,13 @@
         : zone.current_state === false ? "Outside" : "Waiting for report";
       const visits = Array.isArray(zone.visits) ? zone.visits : [];
       const lastVisit = visits[0];
-      const visitText = lastVisit
-        ? ((lastVisit.status === "inside" ? "Started " : "Last visit ")
-          + escapeHtml(formatVisitTime(lastVisit.entry_at))
-          + (lastVisit.duration_minutes !== null && lastVisit.duration_minutes !== undefined
-            ? " · " + escapeHtml(formatVisitDuration(lastVisit.duration_minutes)) : ""))
-        : "No visits recorded yet";
+      const visitCount = Number(zone.visit_count || 0);
+      const visitTotal = Number(zone.total_visit_minutes || 0);
+      const visitText = visitCount
+        ? "Last 30 days · " + visitCount + " visit(s) · " + formatVisitDuration(visitTotal) + " total"
+          + (lastVisit ? " · Most recent " + (lastVisit.estimated_start ? "first seen " : "")
+            + formatVisitTime(lastVisit.entry_at) : "")
+        : "No visits recorded in the last 30 days";
       const shapeText = zone.type === "circle"
         ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m"
         : "Polygon area";
@@ -977,7 +978,7 @@
         + '<span class="geofence-state ' + (zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
         + escapeHtml(state) + '</span></div>'
         + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
-        + '<small>' + visitText + '</small>'
+        + '<small>' + escapeHtml(visitText) + '</small>'
         + '<div class="geofence-card-actions"><button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
         + '</article>';
