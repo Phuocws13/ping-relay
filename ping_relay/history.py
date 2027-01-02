@@ -42,6 +42,13 @@ def _report_fingerprint(report: dict[str, Any]) -> str:
         float(report["latitude"]),
         float(report["longitude"]),
         str(report.get("source", "Location source"))[:120],
+        str(report.get("end_timestamp") or ""),
+        report.get("accuracy_meters"),
+        report.get("is_inaccurate") is True,
+        report.get("is_old") is True,
+        report.get("sample_count", 1),
+        report.get("battery_status"),
+        report.get("location_finished"),
     ]
     canonical = json.dumps(signature, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -158,7 +165,37 @@ def record_location_report(path: Path, report: dict[str, Any], retention_days: i
         existing_signature = (str(existing.get("device_name", "")),
             (existing_timestamp or timestamp).isoformat(), float(existing.get("latitude", 0)),
             float(existing.get("longitude", 0)), str(existing.get("source", "")))
-        if existing_signature == signature:
+        if existing_signature == signature[:5]:
+            changed = False
+            accuracy = report.get("accuracy_meters")
+            if isinstance(accuracy, (int, float)) and not isinstance(accuracy, bool):
+                if existing.get("accuracy_meters") != float(accuracy):
+                    existing["accuracy_meters"] = float(accuracy)
+                    changed = True
+            for flag in ("is_inaccurate", "is_old"):
+                if report.get(flag) is True and existing.get(flag) is not True:
+                    existing[flag] = True
+                    changed = True
+            sample_count = report.get("sample_count", 1)
+            if isinstance(sample_count, int) and not isinstance(sample_count, bool):
+                if sample_count > int(existing.get("sample_count", 1)):
+                    existing["sample_count"] = sample_count
+                    changed = True
+            battery_status = report.get("battery_status")
+            if isinstance(battery_status, int) and not isinstance(battery_status, bool) and battery_status in {0, 1, 2, 3, 4}:
+                if existing.get("battery_status") != battery_status:
+                    existing["battery_status"] = battery_status
+                    changed = True
+            end_timestamp = _parse_time(report.get("end_timestamp"))
+            prior_end_timestamp = _parse_time(existing.get("end_timestamp"))
+            if end_timestamp is not None and (prior_end_timestamp is None or end_timestamp > prior_end_timestamp):
+                existing["end_timestamp"] = end_timestamp.isoformat()
+                changed = True
+            if report.get("location_finished") is True and existing.get("location_finished") is not True:
+                existing["location_finished"] = True
+                changed = True
+            if changed:
+                _atomic_write(path, entries)
             _write_checkpoint(path, fingerprint)
             return len(entries)
     accuracy = report.get("accuracy_meters")
