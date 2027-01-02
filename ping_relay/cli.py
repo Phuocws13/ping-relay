@@ -28,10 +28,10 @@ from .trackers import ensure_tracker_storage_safe, get_tracker, list_trackers, t
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ping-relay",
-        description="Private PingRelay location dashboard and notification service. The live Find My provider is a separate integration step.",
+        description="Private Ping-relay location dashboard and notification service. The live Find My provider is a separate integration step.",
     )
     parser.add_argument("--config", type=Path, default=None, help="Path to config.json (default: project config.json)")
-    parser.add_argument("--version", action="version", version=f"PingRelay {__version__}")
+    parser.add_argument("--version", action="version", version=f"Ping-relay {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("check", help="Validate configuration and show readiness")
@@ -49,9 +49,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="Show non-sensitive service readiness")
     commands.add_parser("findmy-check", help="Check local Find My library readiness without signing in or contacting Apple")
     commands.add_parser("generate-token", help="Generate a random private dashboard/API bearer token")
-    commands.add_parser("setup-login", help="Set the dashboard username and password hash in .env")
+    commands.add_parser("setup-login", help="Set the dashboard password hash in .env")
     commands.add_parser("backup", help="Create and verify a protected backup of config and application data")
-    commands.add_parser("backup-list", help="List available protected PingRelay backups")
+    commands.add_parser("backup-list", help="List available protected Ping-relay backups")
     backup_verify = commands.add_parser("backup-verify", help="Verify a backup archive and every file checksum")
     backup_verify.add_argument("--file", type=Path, required=True, help="Backup archive path or filename")
     backup_restore = commands.add_parser("backup-restore", help="Restore config and data from a verified backup")
@@ -63,7 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     backup_encrypt.add_argument("--recipient", required=True, help="age X25519 public recipient (age1...)")
     backup_encrypt.add_argument("--output", type=Path, required=True, help="New output path, e.g. /mnt/backup/pingrelay.tar.gz.age")
 
-    backup_decrypt = commands.add_parser("backup-decrypt", help="Decrypt an age backup and verify its PingRelay manifest")
+    backup_decrypt = commands.add_parser("backup-decrypt", help="Decrypt an age backup and verify its Ping-relay manifest")
     backup_decrypt.add_argument("--file", type=Path, required=True, help="Encrypted .age archive")
     backup_decrypt.add_argument("--identity", type=Path, required=True, help="Private age identity file (kept private)")
     backup_decrypt.add_argument("--output", type=Path, required=True, help="New output path for the verified .tar.gz archive")
@@ -139,9 +139,9 @@ def _run_backup_list(args: argparse.Namespace) -> int:
     root, _config_file, settings, directory, _retention = _backup_recovery_context(args)
     backups = list_backups(directory)
     if not backups:
-        print("No PingRelay backups found.")
+        print("No Ping-relay backups found.")
         return 0
-    print("PingRelay backups (newest first):")
+    print("Ping-relay backups (newest first):")
     for item in backups:
         purpose = item.get("purpose", "backup")
         print(f"- {item['file']} | {item['created_at']} | {item['archive_bytes']} bytes | {purpose}")
@@ -206,7 +206,7 @@ def _print_status(config: dict, root: Path) -> None:
         provider_state = "Find My provider: selected but not integrated"
 
     webhook = config["webhook"]
-    print(f"PingRelay {__version__}")
+    print(f"Ping-relay {__version__}")
     print(f"Location provider: {provider_state}")
     for tracker in list_trackers(config, include_disabled=True):
         state = "enabled" if tracker["enabled"] else "disabled"
@@ -220,7 +220,6 @@ def _print_status(config: dict, root: Path) -> None:
     print(f"SMTP password loaded: {'yes' if _smtp_ready() else 'no'}")
     print(f"Private dashboard/API enabled: {'yes' if webhook.get('enabled') else 'no'}")
     print(f"Dashboard/API token loaded: {'yes' if len((os.getenv('PINGRELAY_API_TOKEN', '') or os.getenv('FTRACK_WEBHOOK_TOKEN', '')).strip()) >= 32 else 'no'}")
-    print(f"Dashboard username configured: {'yes' if os.getenv('PINGRELAY_USERNAME', '').strip() else 'no'}")
     print(f"Dashboard password hash configured: {'yes' if os.getenv('PINGRELAY_PASSWORD_HASH', '').strip() else 'no'}")
     history_state = config.get("dashboard", {}).get("history_enabled", False)
     backup = config.get("backup", {})
@@ -229,11 +228,7 @@ def _print_status(config: dict, root: Path) -> None:
 
 
 def _setup_login(root: Path) -> int:
-    print("Set the credentials used by the PingRelay web dashboard.")
-    username = input("Dashboard username [admin]: ").strip() or "admin"
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", username):
-        print("Username must be 1–40 characters using letters, numbers, dot, underscore, or hyphen.", file=sys.stderr)
-        return 2
+    print("Set the password used by the Ping-relay web dashboard.")
     password = getpass("New dashboard password (minimum 12 characters): ")
     if len(password) < 12 or len(password) > 1024:
         print("Password must contain 12–1024 characters.", file=sys.stderr)
@@ -249,10 +244,7 @@ def _setup_login(root: Path) -> int:
     except OSError as exc:
         print(f"Cannot read .env: {exc}", file=sys.stderr)
         return 1
-    values = {
-        "PINGRELAY_USERNAME": username,
-        "PINGRELAY_PASSWORD_HASH": hash_dashboard_password(password),
-    }
+    values = {"PINGRELAY_PASSWORD_HASH": hash_dashboard_password(password)}
     output: list[str] = []
     written: set[str] = set()
     for line in existing:
@@ -260,6 +252,8 @@ def _setup_login(root: Path) -> int:
         if candidate.startswith("export "):
             candidate = candidate[7:].strip()
         key = candidate.split("=", 1)[0].strip() if "=" in candidate and not candidate.startswith("#") else ""
+        if key == "PINGRELAY_USERNAME":
+            continue
         if key in values:
             if key not in written:
                 output.append(f"{key}={values[key]}")
@@ -281,8 +275,8 @@ def _setup_login(root: Path) -> int:
             pass
         print(f"Could not safely update .env: {exc}", file=sys.stderr)
         return 1
-    print(f"Dashboard login saved for user '{username}'. The password itself was not written to disk.")
-    print("Restart ping-relay.service to load the new credentials.")
+    print("Dashboard password saved. The password itself was not written to disk.")
+    print("Restart ping-relay.service to load the new password.")
     return 0
 
 
@@ -291,7 +285,7 @@ def _run(args: argparse.Namespace) -> int:
         from .findmy_readiness import get_findmy_readiness
 
         readiness = get_findmy_readiness()
-        print("PingRelay Find My readiness")
+        print("Ping-relay Find My readiness")
         print(f"Optional library: {readiness['package_version']}")
         print(f"Readiness: {str(readiness['state']).replace('_', ' ')}")
         print(f"Details: {readiness['message']}")

@@ -1673,3 +1673,37 @@ button, input, textarea, select {
 :root[data-theme="dark"] .history-heatmap-toggle[aria-pressed="true"] {
   background:rgba(37,99,235,.16);
 }
+
+
+/* Ping-relay 1.21.0 — compact login and sidebar navigation */
+.auth-screen { background:#f1f4f8; backdrop-filter:none; color:#17212f; }
+.auth-card { width:min(360px,100%); padding:30px; border:1px solid #dce3eb; border-radius:10px; background:#fff; color:#17212f; box-shadow:0 12px 34px rgba(20,34,55,.12); backdrop-filter:none; }
+.auth-card h1 { margin:0 0 24px; color:#26384d; font-size:30px; font-weight:600; letter-spacing:-1px; text-align:center; }
+.auth-card h1 strong { color:#1769aa; font-weight:800; }
+.auth-card label { margin:0 0 7px; color:#425169; font-size:12px; }
+.auth-card input { min-height:46px; border-color:#cbd5e1; border-radius:6px; background:#fff; color:#17212f; font-size:14px; }
+.auth-card input:focus { border-color:#1769aa; box-shadow:0 0 0 2px rgba(23,105,170,.14); }
+.auth-card .form-error { min-height:17px; margin-top:9px; color:#b42318; }
+.auth-card .dialog-submit { min-height:44px; margin-top:14px; border-radius:6px; box-shadow:none; justify-content:center; text-align:center; }
+.auth-card .dialog-submit strong { font-size:14px; }
+.auth-github-button { display:flex; min-height:42px; align-items:center; justify-content:center; gap:9px; margin-top:10px; border:1px solid #cbd5e1; border-radius:6px; color:#334155; font-size:13px; font-weight:650; text-decoration:none; }
+.auth-github-button:hover { background:#f7f9fb; border-color:#94a3b8; }
+.auth-github-button svg { width:17px; height:17px; fill:currentColor; }
+.sidebar-navigation { flex:none; flex-wrap:wrap; gap:6px; overflow:visible; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--soft); }
+.sidebar-navigation .tracker-switcher { flex:1 0 100%; min-width:0; }
+.sidebar-navigation .map-category { flex:1 1 calc(50% - 6px); justify-content:flex-start; min-height:36px; padding:0 10px; border:1px solid transparent; border-radius:8px; background:transparent; color:#526174; }
+.sidebar-navigation .map-category:hover { border-color:#d5e1ef; background:#eaf1fa; color:#155e9f; }
+.map-topbar { display:flex; min-width:0; gap:10px; justify-content:flex-start; }
+.map-search { flex:1 1 360px; width:auto; min-width:0; max-width:560px; }
+.map-search input { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-topbar .map-toolbar { flex:0 0 auto; }
+.map-category:focus:not(:focus-visible), .map-tool:focus:not(:focus-visible), .map-menu-toggle:focus:not(:focus-visible) { outline:none; box-shadow:none; }
+.map-category.is-selected, .map-category.is-active { background:transparent; border-color:transparent; color:inherit; }
+@media(max-width:700px){
+  .map-topbar { display:grid; grid-template-columns:44px minmax(0,1fr) auto; grid-template-areas:"menu search tools"; gap:7px; }
+  .map-menu-toggle { grid-area:menu; }
+  .map-search { grid-area:search; width:100%; min-width:0; max-width:none; flex:none; }
+  .map-topbar .map-toolbar { grid-area:tools; }
+  .sidebar-navigation { padding:8px 12px; }
+  .sidebar-navigation .map-category { flex-basis:calc(50% - 6px); }
+}

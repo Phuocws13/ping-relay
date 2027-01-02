@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.21.0] - 2027-01-02
+
+- Rebranded the active project and dashboard as Ping-relay; the browser tab title now includes the Pi hostname.
+- Rebuilt the login screen as a minimal Pi-hole-inspired password-only form with Log in and a project GitHub link.
+- Removed the dashboard username requirement while retaining the existing password hash, HttpOnly sessions, throttling, same-origin checks, and legacy `.env` compatibility.
+- Moved quick navigation into the sidebar, removed persistent click highlighting, constrained map search sizing, and fixed lock-screen focus after removing the username field.
+
+
 ## [1.20.0] - 2027-01-02
 
 - Added explicit hardware profiles for Apple AirTag, UGREEN FineTrack, generic Find My network accessories, and unknown trackers.

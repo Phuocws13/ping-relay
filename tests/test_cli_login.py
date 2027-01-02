@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ping_relay.cli import _setup_login
+
+
+class PasswordOnlySetupTests(unittest.TestCase):
+    def test_setup_login_saves_hash_and_removes_legacy_username(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env_path = root / ".env"
+            env_path.write_text("PINGRELAY_USERNAME=old-admin\nPINGRELAY_API_TOKEN=keep-this-value\n", encoding="utf-8")
+            with patch("ping_relay.cli.getpass", side_effect=["a-strong-dashboard-password", "a-strong-dashboard-password"]):
+                self.assertEqual(_setup_login(root), 0)
+            saved = env_path.read_text(encoding="utf-8")
+            self.assertNotIn("PINGRELAY_USERNAME", saved)
+            self.assertIn("PINGRELAY_API_TOKEN=keep-this-value", saved)
+            self.assertIn("PINGRELAY_PASSWORD_HASH=", saved)
+            self.assertNotIn("a-strong-dashboard-password", saved)
+            self.assertEqual(env_path.stat().st_mode & 0o777, 0o600)
+
+    def test_setup_login_does_not_change_env_when_confirmation_differs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env_path = root / ".env"
+            original = "PINGRELAY_API_TOKEN=keep-this-value\n"
+            env_path.write_text(original, encoding="utf-8")
+            with patch("ping_relay.cli.getpass", side_effect=["a-strong-dashboard-password", "different-password-value"]):
+                self.assertEqual(_setup_login(root), 2)
+            self.assertEqual(env_path.read_text(encoding="utf-8"), original)
+
+
+if __name__ == "__main__":
+    unittest.main()

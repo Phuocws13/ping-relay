@@ -201,10 +201,9 @@
 
     $("unlockError").textContent = message;
     $("unlockOverlay").classList.remove("hidden");
-    $("usernameInput").value = "";
     $("passwordInput").value = "";
     setConnection(false, "Dashboard locked");
-    window.setTimeout(() => $("usernameInput").focus(), 0);
+    window.setTimeout(() => $("passwordInput").focus(), 0);
   }
 
   async function api(path, options = {}) {
@@ -405,7 +404,7 @@
     currentStatus = data;
     const location = data.location || {};
     const report = location.report;
-    $("deviceName").textContent = data.device_name || "PingRelay";
+    $("deviceName").textContent = data.device_name || "Ping-relay";
     $("deviceSubtitle").textContent = report
       ? (location.state === "test" ? "Simulated TEST location · not real" : (location.state === "stale" ? "Last known location · stale" : "Latest location report available"))
       : (location.state === "unavailable" ? "Location source unavailable" : (location.message || "Waiting for first report"));
@@ -451,8 +450,8 @@
         ? "Location source unavailable"
         : "Waiting for a location report";
       $("locationMessage").textContent = location.message || (location.state === "unavailable"
-        ? "PingRelay cannot read the configured location source. Check the provider and Pi logs."
-        : "PingRelay is ready and will display a position when the configured source provides its first report.");
+        ? "Ping-relay cannot read the configured location source. Check the provider and Pi logs."
+        : "Ping-relay is ready and will display a position when the configured source provides its first report.");
       $("mapEmptyState").querySelector("span").textContent = location.state === "unavailable"
         ? "The source could not be read. Use Retry after checking the location provider."
         : "No location report has been received yet. Use Refresh to check the source again.";
@@ -1544,7 +1543,7 @@
     const paused = loadedGeofences.length - configured;
     $("geofenceStatus").textContent = configured + " active zone(s)"
       + (paused ? " · " + paused + " paused" : "")
-      + " · monitored in the background while PingRelay is running.";
+      + " · monitored in the background while Ping-relay is running.";
     list.innerHTML = loadedGeofences.map((zone) => {
       const isEnabled = zone.enabled !== false;
       const state = !isEnabled ? "Monitoring paused"
@@ -1711,7 +1710,7 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
+      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
       if (manual) {
         const report = status.location?.report;
@@ -1864,7 +1863,7 @@
     ];
 
     $("diagnosticsGrid").innerHTML = [
-      diagnosticCard("PingRelay service", service.state || "unknown", "The authenticated dashboard API is responding.", [
+      diagnosticCard("Ping-relay service", service.state || "unknown", "The authenticated dashboard API is responding.", [
         ["Version", service.version || "Unknown"],
         ["Uptime", formatDuration(service.uptime_seconds)],
         ["Started", formatDiagnosticTime(service.started_at)]
@@ -1881,7 +1880,7 @@
         email.credentials_configured
           ? "SMTP credentials are configured. Connectivity is assessed only when an email is sent."
           : "SMTP credentials are missing from the protected environment file.", emailRows),
-      diagnosticCard("Storage", storage.state || "warning", "Local filesystem checks for PingRelay data and logs.", storageRows),
+      diagnosticCard("Storage", storage.state || "warning", "Local filesystem checks for Ping-relay data and logs.", storageRows),
       diagnosticCard("Private network", network.state || "warning", network.detail || "Network daemon status is not checked.", networkRows),
       diagnosticCard("Location history", history.state || "disabled",
         history.enabled
@@ -1982,7 +1981,7 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
+      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
 
@@ -2006,24 +2005,23 @@
     }
   }
 
-  async function unlockWithCredentials(username, password) {
+  async function unlockWithCredentials(password) {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       cache: "no-store",
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ password })
     });
     let payload;
     try { payload = await response.json(); } catch { payload = { error: `HTTP ${response.status}` }; }
     if (!response.ok || payload.ok === false) {
       const error = new Error(payload.error === "too_many_attempts"
         ? `Too many attempts. Try again in ${payload.retry_after_seconds || 300} seconds.`
-        : "Username or password is incorrect.");
+        : "Password is incorrect.");
       error.status = response.status;
       throw error;
     }
-    $("usernameInput").value = "";
     $("passwordInput").value = "";
     await activateDashboard();
   }
@@ -2034,7 +2032,7 @@
     button.disabled = true;
     $("unlockError").textContent = "Signing in…";
     try {
-      await unlockWithCredentials($("usernameInput").value.trim(), $("passwordInput").value);
+      await unlockWithCredentials($("passwordInput").value);
     } catch (error) {
       authenticated = false;
       $("unlockError").textContent = error.message;
@@ -2474,10 +2472,8 @@
     if (target.tagName === "DETAILS") target.open = true;
     setDrawerOpen(true, false);
     document.querySelectorAll("[data-map-section]").forEach((button) => {
-      const selected = button.dataset.mapSection === sectionId;
-      button.classList.toggle("is-active", selected);
-      button.classList.toggle("is-selected", selected);
-      button.setAttribute("aria-pressed", String(selected));
+      button.classList.remove("is-active", "is-selected");
+      button.blur();
     });
     window.setTimeout(() => target.scrollIntoView({behavior:"smooth",block:"start"}),170);
   }
@@ -2581,6 +2577,6 @@
   }
   syncResponsivePanel(true);
   window.addEventListener("resize", () => syncResponsivePanel(false), { passive: true });
-  $("usernameInput").focus();
+  $("passwordInput").focus();
   restoreSession();
 })();

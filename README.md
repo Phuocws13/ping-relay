@@ -1,10 +1,10 @@
-# PingRelay
+# Ping-relay
 
 **Your location. Your map. Your notifications.**
 
-PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
+Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.20.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.21.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -15,7 +15,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Animated settings and confirmation dialogs.
 - Leaflet map with OpenStreetMap street tiles by default and optional Esri World Imagery satellite tiles. If Esri fails before imagery loads, the dashboard automatically tries EOX Sentinel-2 cloudless imagery (lower detail); if that also fails, it restores the street map. Switching Street → Satellite retries Esri, and map attribution follows the active provider. The EOX fallback is intended for non-commercial use and requires its provider attribution.
 - Compact floating map layer, recenter, and zoom controls; mobile tracker-summary peek card and swipe-dismissable details bottom sheet.
-- Map search accepts place names, addresses, or `latitude, longitude` pairs. Place/address searches open Google Maps; coordinate searches place a separate temporary pin in PingRelay. The Pinpoint toolbar tool also lets you click the map to drop a pin and open that exact coordinate in Google Maps. Temporary pins are browser-only and never change tracker reports or location history.
+- Map search accepts place names, addresses, or `latitude, longitude` pairs. Place/address searches open Google Maps; coordinate searches place a separate temporary pin in Ping-relay. The Pinpoint toolbar tool also lets you click the map to drop a pin and open that exact coordinate in Google Maps. Temporary pins are browser-only and never change tracker reports or location history.
 - Google Maps search links and coordinate copy-to-clipboard. The universal Maps URL flow does not require a Google Maps Platform API key.
 - Automatic authenticated dashboard polling with configurable 10–600 second interval.
 - Manual **Refresh** action that re-reads the latest report from the configured provider.
@@ -32,7 +32,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Stale-location policy: warn when sending, or block sending.
 - Editable device display name, time zone, maximum report age, coordinate precision, map zoom, email recipients, and email subject.
 - Settings persist in `data/dashboard_settings.json`, separately from the main config.
-- A standalone login-first screen: dashboard content is hidden and inert until authentication succeeds; username/password login uses salted PBKDF2-SHA256 verification, expiring HttpOnly sessions, login throttling, and same-origin checks.
+- A standalone, Pi-hole-inspired password-only login screen: dashboard content is hidden and inert until authentication succeeds; salted PBKDF2-SHA256 verification, expiring HttpOnly sessions, login throttling, and same-origin checks protect access.
 - Leaflet scripts, OpenStreetMap tiles, location data, settings, and activity are not requested or displayed until a valid session is confirmed.
 - Bearer-authenticated API access retained for existing integrations; public `/health` exposes only basic service health.
 - SMTP email with HTML and plain-text templates.
@@ -46,7 +46,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 Browser (over Tailscale)
         |
         v
-PingRelay map dashboard + authenticated API
+Ping-relay map dashboard + authenticated API
         |
         +---- Location provider (JSON bridge for now)
         |
@@ -57,9 +57,9 @@ PingRelay map dashboard + authenticated API
 Raspberry Pi Zero 2 W
 ```
 
-**Tracker compatibility:** Apple documents support for AirTag and compatible third-party Find My accessories. UGREEN identifies model 45297 / CM816 as Find My certified. PingRelay's device profile is descriptive metadata only: it does not connect to an Apple location API, and the local JSON bridge remains the active location input.
+**Tracker compatibility:** Apple documents support for AirTag and compatible third-party Find My accessories. UGREEN identifies model 45297 / CM816 as Find My certified. Ping-relay's device profile is descriptive metadata only: it does not connect to an Apple location API, and the local JSON bridge remains the active location input.
 
-The browser automatically polls PingRelay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider and records each unique real report; the browser does not need to be open. Configured geofences also wake this worker even when history collection is off. New, recent reports are tested against each zone and generate local entry/exit events and visit-duration records. Circle boundaries use a small hysteresis margin to reduce repeated alerts from location jitter. The first observation establishes a baseline rather than generating a false arrival, and gaps longer than two hours are re-baselined rather than guessed. History playback and Movement Insights continue to summarize reported sightings only: neither a visit nor a line between reports proves continuous presence or reconstructs the route taken. Authenticated CSV and GPX downloads let you keep a separate copy of recorded points. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
+The browser automatically polls Ping-relay for current provider status. When Location History is enabled, a service-owned background worker independently checks the configured provider and records each unique real report; the browser does not need to be open. Configured geofences also wake this worker even when history collection is off. New, recent reports are tested against each zone and generate local entry/exit events and visit-duration records. Circle boundaries use a small hysteresis margin to reduce repeated alerts from location jitter. The first observation establishes a baseline rather than generating a false arrival, and gaps longer than two hours are re-baselined rather than guessed. History playback and Movement Insights continue to summarize reported sightings only: neither a visit nor a line between reports proves continuous presence or reconstructs the route taken. Authenticated CSV and GPX downloads let you keep a separate copy of recorded points. The manual Refresh action also calls the provider's `refresh()` method. The JSON bridge implementation re-reads `data/current_location.json`; a future Find My adapter can override `refresh()` to check its upstream service.
 
 **Refresh does not force Apple Find My, nearby Apple devices, or the accessory to create a new location report.** Find My is a crowdsourced network, and reports can be delayed or unavailable.
 
@@ -86,7 +86,7 @@ Generate a dashboard token with:
 ./ping-relay generate-token
 ```
 
-Set the generated value as `PINGRELAY_API_TOKEN` in `.env`. Existing installations may keep `FTRACK_WEBHOOK_TOKEN`; PingRelay accepts it as a legacy fallback. For Gmail, use an App Password where supported, not the normal account password.
+Set the generated value as `PINGRELAY_API_TOKEN` in `.env`. Existing installations may keep `FTRACK_WEBHOOK_TOKEN`; Ping-relay accepts it as a legacy fallback. For Gmail, use an App Password where supported, not the normal account password.
 
 Set up the dashboard account. This prompts for a username and password without echoing the password, then writes only a salted PBKDF2-SHA256 hash into `.env`:
 
@@ -180,7 +180,7 @@ Restore writes each file through a temporary file and atomic replacement; the co
 
 ### Encrypted backup export (optional)
 
-PingRelay can encrypt a verified local archive with the optional `age` command-line tool. This adds no Python dependency and does not change automatic local backups. Install `age` using your operating system's package manager before using these commands.
+Ping-relay can encrypt a verified local archive with the optional `age` command-line tool. This adds no Python dependency and does not change automatic local backups. Install `age` using your operating system's package manager before using these commands.
 
 Create an age key pair on a separate trusted computer:
 
@@ -201,7 +201,7 @@ Encrypt a verified backup to a destination on a different disk or trusted mounte
 
 The source archive is verified before encryption. The command refuses to overwrite an existing destination and creates the encrypted file with owner-only permissions where supported. An encrypted file on the same SD card is **not** an off-device backup; copy it to storage that is physically separate from the Pi.
 
-To recover, make the encrypted file available on a trusted computer with PingRelay and `age`, then decrypt and verify it:
+To recover, make the encrypted file available on a trusted computer with Ping-relay and `age`, then decrypt and verify it:
 
 ```bash
 ./ping-relay backup-decrypt \
@@ -239,9 +239,9 @@ The sender address and SMTP credentials are read-only in the dashboard. Change t
 
 The normal configuration uses one tracker and does not include a `trackers` array. The existing device and location settings are treated as the implicit `default` tracker. Multi-tracker support remains available for later, but it is not required or activated for a single-tracker setup.
 
-PingRelay supports up to 16 tracker entries. Each tracker has a stable lowercase ID, display name, provider, independent JSON bridge file, freshness threshold, stale policy, and coordinate precision. The dashboard selector switches the detail panel and history stream, while the map can show the latest available marker for every enabled tracker. Email sending is explicitly scoped to the selected tracker.
+Ping-relay supports up to 16 tracker entries. Each tracker has a stable lowercase ID, display name, provider, independent JSON bridge file, freshness threshold, stale policy, and coordinate precision. The dashboard selector switches the detail panel and history stream, while the map can show the latest available marker for every enabled tracker. Email sending is explicitly scoped to the selected tracker.
 
-The existing `device` and `location` settings remain supported. When the top-level `trackers` array is absent, PingRelay automatically treats the existing configuration as one tracker with ID `default`; no config migration is required. The `default` tracker continues to use the existing `data/current_location.json` and `data/location_history.jsonl` paths.
+The existing `device` and `location` settings remain supported. When the top-level `trackers` array is absent, Ping-relay automatically treats the existing configuration as one tracker with ID `default`; no config migration is required. The `default` tracker continues to use the existing `data/current_location.json` and `data/location_history.jsonl` paths.
 
 Example multi-tracker configuration (keep the existing top-level `device` and `location` blocks for compatibility):
 
@@ -281,28 +281,28 @@ For manual email delivery with more than one tracker, specify the tracker ID:
 
 ## Map pinpoints and Google Maps
 
-Use the map search field to enter a place name, address, or coordinates. Place/address searches open Google Maps in a new tab so you can select the matching result. Coordinates place a temporary pinpoint on PingRelay's map. The **Pinpoint** toolbar button switches to click-to-drop mode; select it, click the desired point, and open that exact coordinate in Google Maps from the pin popup.
+Use the map search field to enter a place name, address, or coordinates. Place/address searches open Google Maps in a new tab so you can select the matching result. Coordinates place a temporary pinpoint on Ping-relay's map. The **Pinpoint** toolbar button switches to click-to-drop mode; select it, click the desired point, and open that exact coordinate in Google Maps from the pin popup.
 
 The Google Maps integration uses the universal [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) format. It does not load the Google Maps JavaScript or Places SDK, make billable Places Autocomplete/Geocoding requests, or require an API key on the Raspberry Pi. Place/address search text is sent to Google only when you submit that search. Temporary pins exist only in the current browser session: they do not alter the tracker marker, current location report, saved location history, geofence storage, or email notifications.
 
 ## Geofences and visits
 
-Open **Geofences** in the dashboard drawer to create a circle, draw a polygon area, or draw a route corridor directly on the map for the selected tracker. Polygon corners and route points can be undone, cleared, and adjusted before saving; existing boundaries can be edited later. Corridors use a centreline with 2–1,000 points and a full width of 500–20,000 metres. Zones can record entry and exit events, track visit durations, and optionally trigger a dwell reminder after fresh reports continue to show the tracker outside the boundary. Dwell reminders are off by default and can be set from 5 minutes to 7 days. Email delivery is separately opt-in and uses only existing PingRelay recipients. Zones and their visit/event state are stored locally in `data/geofences.json` and `data/geofence_state.json`, with owner-only file permissions; automatic backups include them.
+Open **Geofences** in the dashboard drawer to create a circle, draw a polygon area, or draw a route corridor directly on the map for the selected tracker. Polygon corners and route points can be undone, cleared, and adjusted before saving; existing boundaries can be edited later. Corridors use a centreline with 2–1,000 points and a full width of 500–20,000 metres. Zones can record entry and exit events, track visit durations, and optionally trigger a dwell reminder after fresh reports continue to show the tracker outside the boundary. Dwell reminders are off by default and can be set from 5 minutes to 7 days. Email delivery is separately opt-in and uses only existing Ping-relay recipients. Zones and their visit/event state are stored locally in `data/geofences.json` and `data/geofence_state.json`, with owner-only file permissions; automatic backups include them.
 
-The first valid report for a zone establishes the initial inside/outside baseline. It does not produce a false entry or exit alert. Subsequent transitions require a newer, recent report. Reports marked TEST, old, or inaccurate, reports with accuracy worse than 500 metres, and reports older than the selected tracker's freshness limit are ignored. If the gap between observations exceeds two hours, PingRelay re-baselines rather than guessing what happened during the gap. Circle boundaries use a hysteresis margin (up to 50 metres, or 20% of the radius) to reduce boundary flapping. Polygon boundaries require at least three distinct, non-repeating corners and reject zero-area or self-intersecting outlines. Corridor boundaries use the shortest distance to the drawn centreline, with half the configured width on each side. Dwell reminders are evaluated only when another fresh, quality-checked report confirms the outside state after the configured interval. A silent tracker, stale report, or gap longer than two hours never triggers a dwell reminder; long gaps reset the dwell observation window. The reminder describes a span between observations, not continuous tracking.
+The first valid report for a zone establishes the initial inside/outside baseline. It does not produce a false entry or exit alert. Subsequent transitions require a newer, recent report. Reports marked TEST, old, or inaccurate, reports with accuracy worse than 500 metres, and reports older than the selected tracker's freshness limit are ignored. If the gap between observations exceeds two hours, Ping-relay re-baselines rather than guessing what happened during the gap. Circle boundaries use a hysteresis margin (up to 50 metres, or 20% of the radius) to reduce boundary flapping. Polygon boundaries require at least three distinct, non-repeating corners and reject zero-area or self-intersecting outlines. Corridor boundaries use the shortest distance to the drawn centreline, with half the configured width on each side. Dwell reminders are evaluated only when another fresh, quality-checked report confirms the outside state after the configured interval. A silent tracker, stale report, or gap longer than two hours never triggers a dwell reminder; long gaps reset the dwell observation window. The reminder describes a span between observations, not continuous tracking.
 
 ### Geofence CSV exchange
 
-Use **Download zones CSV** to export the selected tracker's circle, area, and route definitions, or **Import zones CSV** to add definitions from a CSV file. The exchange file contains boundary coordinates and alert preferences because those are required to recreate a zone; it does not contain tracker reports, saved location history, visit records, event history, or private runtime state. CSV import validates every row before writing anything, assigns fresh zone IDs, and appends to the selected tracker without replacing existing zones. Imports are limited to 100 rows and the installation-wide limit of 100 saved geofences still applies. Formula-leading names are escaped in PingRelay's own versioned export format.
+Use **Download zones CSV** to export the selected tracker's circle, area, and route definitions, or **Import zones CSV** to add definitions from a CSV file. The exchange file contains boundary coordinates and alert preferences because those are required to recreate a zone; it does not contain tracker reports, saved location history, visit records, event history, or private runtime state. CSV import validates every row before writing anything, assigns fresh zone IDs, and appends to the selected tracker without replacing existing zones. Imports are limited to 100 rows and the installation-wide limit of 100 saved geofences still applies. Formula-leading names are escaped in Ping-relay's own versioned export format.
 
 The header is `format_version,name,shape,latitude,longitude,radius_meters,vertices,path,width_meters,enabled,notify_on_entry,notify_on_exit,email_enabled,dwell_enabled,dwell_minutes`. The `shape` column uses `circle`, `area`, or `route`; `vertices` and `path` are compact JSON arrays of latitude/longitude points. Circle rows use `latitude`, `longitude`, and `radius_meters`; route rows use `path` and `width_meters`. Imported zones are assigned to the tracker selected in the dashboard. A failed row rejects the complete import, so no partial set is saved.
 
 Route-corridor notifications use route-specific wording: **Back on the route**, **Left the route**, and **Still off the route**. The corridor overlay adjusts its approximate screen width as the map zoom changes; the stored width and geofence calculations continue to use metres.
 
 
-The visit report supports date-range and per-zone filters, with a CSV export containing tracker, zone, entry/exit times, observed duration, and status (never coordinates). The visit list defaults to the last 30 days. Visit duration is the observed span between the first inside report and the latest inside/exit report; PingRelay does not keep adding time while a tracker is silent. A visit that was already underway when monitoring started is labelled as first seen rather than claiming an observed arrival. Editing a zone's boundary resets its current monitoring baseline but preserves completed visits; deleting a zone removes its saved visit/event history. The authenticated `/api/geofences/visits` endpoint supports date-filtered visit reports.
+The visit report supports date-range and per-zone filters, with a CSV export containing tracker, zone, entry/exit times, observed duration, and status (never coordinates). The visit list defaults to the last 30 days. Visit duration is the observed span between the first inside report and the latest inside/exit report; Ping-relay does not keep adding time while a tracker is silent. A visit that was already underway when monitoring started is labelled as first seen rather than claiming an observed arrival. Editing a zone's boundary resets its current monitoring baseline but preserves completed visits; deleting a zone removes its saved visit/event history. The authenticated `/api/geofences/visits` endpoint supports date-filtered visit reports.
 
-Only configure geofences for a tracker you own or whose location has been knowingly shared with you. A visit means that a location report fell inside the boundary; it is not proof that a person was physically present. Crowdsourced Find My reports can be delayed or inaccurate, and PingRelay still does not retrieve Apple Find My reports directly.
+Only configure geofences for a tracker you own or whose location has been knowingly shared with you. A visit means that a location report fell inside the boundary; it is not proof that a person was physically present. Crowdsourced Find My reports can be delayed or inaccurate, and Ping-relay still does not retrieve Apple Find My reports directly.
 
 ## Location bridge format
 
@@ -327,7 +327,7 @@ Until a verified Find My adapter is available, the configured `json_file` provid
 }
 ```
 
-Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command. The JSON bridge accepts both PingRelay's `latitude`/`longitude`/`last_reported_at` names and TagLogger-style `lat`/`lng`/`timestamp` names. It also normalizes optional `timestampMs` (authoritative when supplied), `endTimestampMs`, `accuracy`, `sampleCount`, `isInaccurate`, `isOld`, `locationFinished`, and `battery.status`. Horizontal accuracy is an error radius in metres; the sample count represents grouped sightings; battery status uses 0=unknown, 1=good, 2=medium, 3=low, 4=critical. All metadata is optional and should only be supplied when the upstream source provides it. TagLogger-style field compatibility is format support only: PingRelay does not connect to the hosted TagLogger API or require a TagLogger account.
+Use genuine coordinates and a timezone-aware report timestamp only. Do not use the example coordinates as a real location. The optional `is_test` boolean must be `true` for simulated records; those records are labelled TEST and cannot be sent by the real-location send command. The JSON bridge accepts both Ping-relay's `latitude`/`longitude`/`last_reported_at` names and TagLogger-style `lat`/`lng`/`timestamp` names. It also normalizes optional `timestampMs` (authoritative when supplied), `endTimestampMs`, `accuracy`, `sampleCount`, `isInaccurate`, `isOld`, `locationFinished`, and `battery.status`. Horizontal accuracy is an error radius in metres; the sample count represents grouped sightings; battery status uses 0=unknown, 1=good, 2=medium, 3=low, 4=critical. All metadata is optional and should only be supplied when the upstream source provides it. TagLogger-style field compatibility is format support only: Ping-relay does not connect to the hosted TagLogger API or require a TagLogger account.
 
 Generate a separate test file without touching the configured live bridge:
 
@@ -357,9 +357,9 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - The dashboard currently uses HTTP on the Tailscale interface. Keep it tailnet-only; do not expose this port directly to the internet. Configure HTTPS and a Secure cookie before using a public reverse proxy.
 - The activity feed does not store coordinates, map URLs, email bodies, or secrets.
 - CSV and GPX history exports are served only through the authenticated API. Export files contain precise coordinates and timestamps; store and share them as private location data.
-- Location history is disabled by default. When enabled in Dashboard Settings, the PingRelay service checks the configured provider in the background at the Automatic refresh interval and stores only unique real reports in `data/location_history.jsonl`, even when no browser is connected. Simulated TEST reports are excluded. Collection stops when the setting is disabled or the service stops. Retention is 1, 3, 7, or 14 days (7 by default). Clearing or expiring a report does not immediately re-add an unchanged source report: a private, permission-restricted SHA-256 checkpoint in `data/location_history.jsonl.cursor` remembers only its fingerprint, not its coordinates. This is precise location data: keep it private and use the shortest retention that meets your needs.
+- Location history is disabled by default. When enabled in Dashboard Settings, the Ping-relay service checks the configured provider in the background at the Automatic refresh interval and stores only unique real reports in `data/location_history.jsonl`, even when no browser is connected. Simulated TEST reports are excluded. Collection stops when the setting is disabled or the service stops. Retention is 1, 3, 7, or 14 days (7 by default). Clearing or expiring a report does not immediately re-add an unchanged source report: a private, permission-restricted SHA-256 checkpoint in `data/location_history.jsonl.cursor` remembers only its fingerprint, not its coordinates. This is precise location data: keep it private and use the shortest retention that meets your needs.
 - Backup archives include `.env`, configuration, and saved application data. They are stored locally in `backups/` with owner-only permissions but are not encrypted. Keep archives private and copy them securely off the Pi for protection against device or storage failure.
-- The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; PingRelay's access token and email credentials are not sent to the tile provider.
+- The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; Ping-relay's access token and email credentials are not sent to the tile provider.
 
 ## Versions
 
@@ -374,8 +374,8 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - **0.7.0** — Background location-history collection while the service is running, independent of browser activity; uses the configured automatic-refresh interval and remains opt-in.
 - **0.6.0** — Atomic and strictly validated location bridge, separate TEST-only location simulator and validator, send guard for test reports, optional private location history with configurable retention and manual deletion.
 - **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, reduced public session metadata.
-- **0.4.0** — Dark/light/system themes, collapsible details panel, animations, username/password login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
-- **0.3.0** — PingRelay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
+- **0.4.0** — Dark/light/system themes, collapsible details panel, animations, password-only login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
+- **0.3.0** — Ping-relay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
 - **0.2.0** — Initial map-first dashboard and authenticated API.
 - **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.
 
@@ -387,7 +387,7 @@ The Apple Find My integration for the selected 45297 / CM816 accessory remains a
 
 Run `./ping-relay findmy-check` to inspect the locally installed optional FindMy.py package version. This is deliberately a **local-only preflight**: it does not load `.env`, sign in to Apple, contact Apple servers, inspect account/session files, or read accessory key material. The authenticated Diagnostics panel shows the same non-sensitive readiness summary.
 
-As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. Upstream issue #278 was closed on October 25, 2026 after working report-fetch examples were demonstrated with macOS/iOS-provenance Anisette sessions; this does not mean every Linux provisioning path is fixed. The proposed macOS Anisette integration remains open in [PR #279](https://github.com/malmeloo/FindMy.py/pull/279). More importantly for a fresh Raspberry Pi setup, [issue #286](https://github.com/malmeloo/FindMy.py/issues/286) reports new local Anisette provisioning failures and failed remote-Anisette login attempts. That report says previously provisioned sessions may still work, so **do not delete an existing FindMy.py account/session file or Anisette state as a troubleshooting step**. PingRelay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [issue #278](https://github.com/malmeloo/FindMy.py/issues/278), [PR #279](https://github.com/malmeloo/FindMy.py/pull/279), and [issue #286](https://github.com/malmeloo/FindMy.py/issues/286).
+As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. Upstream issue #278 was closed on October 25, 2026 after working report-fetch examples were demonstrated with macOS/iOS-provenance Anisette sessions; this does not mean every Linux provisioning path is fixed. The proposed macOS Anisette integration remains open in [PR #279](https://github.com/malmeloo/FindMy.py/pull/279). More importantly for a fresh Raspberry Pi setup, [issue #286](https://github.com/malmeloo/FindMy.py/issues/286) reports new local Anisette provisioning failures and failed remote-Anisette login attempts. That report says previously provisioned sessions may still work, so **do not delete an existing FindMy.py account/session file or Anisette state as a troubleshooting step**. Ping-relay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [issue #278](https://github.com/malmeloo/FindMy.py/issues/278), [PR #279](https://github.com/malmeloo/FindMy.py/pull/279), and [issue #286](https://github.com/malmeloo/FindMy.py/issues/286).
 
 Research references:
 - https://github.com/malmeloo/FindMy.py
