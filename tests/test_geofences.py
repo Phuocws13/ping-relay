@@ -90,6 +90,39 @@ class GeofenceTests(unittest.TestCase):
         with self.assertRaises(GeofenceError):
             validate_geofence({"name": "Bad", "type": "polygon", "vertices": [{"lat": 1, "lng": 1}]})
 
+    def test_polygon_rejects_self_intersections_repeated_corners_and_zero_area(self):
+        base = {"id": "crossing", "name": "Crossing", "type": "polygon", "tracker_id": "default"}
+        crossing = {
+            **base,
+            "vertices": [
+                {"lat": 0, "lng": 0},
+                {"lat": 4, "lng": 4},
+                {"lat": 0, "lng": 4},
+                {"lat": 3, "lng": 0},
+                {"lat": 4, "lng": 1},
+            ],
+        }
+        repeated = {
+            **base,
+            "vertices": [
+                {"lat": 0, "lng": 0},
+                {"lat": 0, "lng": 1},
+                {"lat": 0, "lng": 1},
+                {"lat": 1, "lng": 0},
+            ],
+        }
+        zero_area = {
+            **base,
+            "vertices": [
+                {"lat": 0, "lng": 0},
+                {"lat": 1, "lng": 1},
+                {"lat": 2, "lng": 2},
+            ],
+        }
+        for payload in (crossing, repeated, zero_area):
+            with self.subTest(vertices=payload["vertices"]), self.assertRaises(GeofenceError):
+                validate_geofence(payload)
+
     def test_circle_hysteresis_reduces_boundary_flapping(self):
         zone = validate_geofence(circle(radius_meters=100))
         # 90 metres is within the entry threshold (80m), so this remains outside.
