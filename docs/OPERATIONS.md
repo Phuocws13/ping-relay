@@ -1,6 +1,6 @@
 # Ping-relay Operations Guide
 
-This guide covers routine checks and maintenance for the current **Ping-relay 1.27.0** application. For installation, configuration structure, map behavior, geofences, privacy details, and the location bridge schema, start with the [main README](../README.md). Release-by-release changes are in the [changelog](../CHANGELOG.md).
+This guide covers routine checks and maintenance for the current **Ping-relay 1.28.0** application. For installation, configuration structure, map behavior, geofences, privacy details, and the location bridge schema, start with the [main README](../README.md). Release-by-release changes are in the [changelog](../CHANGELOG.md).
 
 ## Runtime requirements
 
@@ -13,27 +13,15 @@ The supplied systemd unit assumes user/group `pi`, working directory `/home/pi/p
 
 ## CLI quick reference
 
-Run commands from the project directory. The launcher uses `.venv/bin/python` when it exists, otherwise it falls back to `python3`.
+The CLI now uses grouped commands and command-specific help. Start with:
 
-| Command | Purpose |
-|---|---|
-| `./ping-relay --version` | Print the application version. |
-| `./ping-relay check` | Validate configuration and show readiness. |
-| `./ping-relay status` | Show non-sensitive service readiness. |
-| `./ping-relay serve` | Run the private dashboard and authenticated API in the foreground. |
-| `./ping-relay validate-location` | Validate the configured JSON location bridge without sending email. |
-| `./ping-relay validate-location --file PATH` | Validate a specific JSON report. |
-| `./ping-relay simulate-location` | Write a TEST-only report to a separate file (default: `data/simulated_location.json`). |
-| `./ping-relay preview` | Render a local email preview without sending. |
-| `./ping-relay preview --test-data` | Render a preview using clearly labelled simulated coordinates. |
-| `./ping-relay test-email --confirm` | Send a clearly labelled test email using simulated data. |
-| `./ping-relay send` | Send an email using the latest valid report for the default tracker. |
-| `./ping-relay send --tracker ID` | Select a tracker explicitly when multiple trackers are configured. |
-| `./ping-relay findmy-check` | Inspect local FindMy.py package metadata only; it does not connect to Apple. |
-| `./ping-relay generate-token` | Generate a private bearer token for trusted API integrations. |
-| `./ping-relay setup-login` | Set or replace the dashboard password hash interactively. |
+```bash
+./ping-relay --help
+./ping-relay help backup restore
+./ping-relay -v
+```
 
-The real-location send command refuses TEST reports and follows the configured stale-location policy. Do not use `simulate-location` output as a real tracker report. The test-email command sends a message containing simulated data and requires the explicit `--confirm` flag.
+See the [complete CLI reference](CLI.md) for all commands, options, and backwards-compatible names. The launcher uses `.venv/bin/python` when it exists, otherwise it falls back to `python3`.
 
 ## Check the service
 
