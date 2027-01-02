@@ -120,6 +120,15 @@
     shell.hidden = true;
     shell.inert = true;
     shell.setAttribute("aria-hidden", "true");
+
+    // Reveal the password screen before cleanup so an unexpected cleanup error
+    // can never leave the user with a blank page after locking the dashboard.
+    $("unlockError").textContent = message;
+    $("passwordInput").value = "";
+    $("unlockOverlay").classList.remove("hidden");
+    setConnection(false, "Dashboard locked");
+    window.setTimeout(() => $("passwordInput").focus(), 0);
+
     setDrawerOpen(false, false);
     $("confirmOverlay").classList.add("hidden");
     $("settingsOverlay").classList.add("hidden");
@@ -199,11 +208,6 @@
     satelliteFallbackNoticeShown = false;
     closeMapLayersMenu();
 
-    $("unlockError").textContent = message;
-    $("unlockOverlay").classList.remove("hidden");
-    $("passwordInput").value = "";
-    setConnection(false, "Dashboard locked");
-    window.setTimeout(() => $("passwordInput").focus(), 0);
   }
 
   async function api(path, options = {}) {
@@ -620,6 +624,13 @@
     // Google Maps search URLs accept place names and addresses without a Maps API key.
     window.open(googleMapsSearchUrl(query), "_blank", "noopener,noreferrer");
     showToast("Opened Google Maps search. Select a result there to view its place pin.");
+  }
+
+  function updateMapSearchPlaceholder() {
+    const input = $("mapSearchInput");
+    if (!input) return;
+    const compact = window.matchMedia("(max-width: 480px)").matches;
+    input.placeholder = compact ? "Search" : "Search places or coordinates";
   }
 
   function dateInputValue(date) {
@@ -2072,6 +2083,8 @@
   });
   $("sheetGrabber").addEventListener("pointercancel", () => { sheetDragStartY = null; });
   $("trackerSelector").addEventListener("change", () => changeSelectedTracker($("trackerSelector").value));
+  updateMapSearchPlaceholder();
+  window.addEventListener("resize", updateMapSearchPlaceholder, { passive: true });
   $("mapSearchForm").addEventListener("submit", (event) => {
     event.preventDefault();
     searchMapCoordinates($("mapSearchInput").value);

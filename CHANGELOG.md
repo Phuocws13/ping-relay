@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0] - 2027-01-02
+
+- Made dashboard locking fail-safe: the password login overlay is revealed before protected dashboard cleanup, preventing a cleanup exception from leaving a blank page.
+- Made the map search placeholder responsive: compact screens show a short hint while the full search description remains available to assistive technology and as a tooltip.
+- Added regression checks for lock-screen visibility ordering and narrow-screen search behavior.
+
+
 ## [1.22.0] - 2027-01-02
 
 - Refreshed the dashboard into a clearer map-first workspace inspired by Google Maps, TagLogger, and Airpinpoint: compact four-way navigation, stronger tracker/report cards, and refined map/search controls.
