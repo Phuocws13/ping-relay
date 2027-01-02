@@ -696,6 +696,25 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn(".map-drawing-panel", self.css)
         self.assertIn(".geofence-report-row", self.css)
 
+    def test_corridor_dwell_and_google_maps_pinpoint_controls_are_wired(self):
+        self.assertIn('id="mapPinButton"', self.html)
+        self.assertIn('placeholder="Search a place or coordinates"', self.html)
+        self.assertIn("function pinpointMapLocation(", self.javascript)
+        self.assertIn("function googleMapsSearchUrl(query)", self.javascript)
+        self.assertIn("window.open(googleMapsSearchUrl(query)", self.javascript)
+        self.assertIn('https://www.google.com/maps/search/?api=1&query=', self.javascript)
+        self.assertIn('value="corridor"', self.html)
+        self.assertIn('id="geofenceWidthInput"', self.html)
+        self.assertIn('id="geofenceDwellInput"', self.html)
+        self.assertIn('id="geofenceDwellMinutesInput"', self.html)
+        self.assertIn('id="geofenceDrawingTitle"', self.html)
+        self.assertIn('path: geofenceDraftVertices', self.javascript)
+        self.assertIn('dwell_enabled: dwellEnabled', self.javascript)
+        self.assertIn('function updateGeofenceDwellFields()', self.javascript)
+        self.assertIn('zone["type"] == "corridor"', (Path(__file__).resolve().parents[1] / "ping_relay" / "geofences.py").read_text(encoding="utf-8"))
+        self.assertIn('event["event"] == "dwell"', self.server)
+        self.assertIn("Temporary map pin placed", self.javascript)
+
     def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
         self.assertIn("def _dashboard_status_payload(", self.server)
         self.assertIn('"active_tracker_id": selected["id"]', self.server)
