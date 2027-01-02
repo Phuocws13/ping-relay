@@ -993,7 +993,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertNotIn('geofenceVisitZoneInput', preset_code)
 
     def test_geofence_dashboard_uses_single_pass_summary_and_reuses_loaded_zones(self):
-        self.assertIn("def geofence_dashboard_summary(", self.server)
+        self.assertIn("    geofence_dashboard_summary,", self.server)
         self.assertIn("zones=zones", self.server)
         self.assertIn("state_summary, zone_summaries = geofence_dashboard_summary(", self.server)
         self.assertNotIn("all_visits = geofence_visits(", self.server)
