@@ -26,6 +26,7 @@ from ping_relay.dashboard import (
     hash_dashboard_password,
     verify_dashboard_password,
     _history_date_window,
+    _geofence_date_window,
 )
 
 
@@ -156,6 +157,45 @@ class DashboardTests(unittest.TestCase):
             _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
             self.assertFalse(history_path.exists())
 
+    def test_geofences_are_collected_without_enabling_location_history(self):
+        from ping_relay.geofences import load_geofences, geofence_state_path, geofences_path, save_geofences
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data = root / "data"
+            data.mkdir()
+            config = sample_config()
+            config["dashboard"]["history_enabled"] = False
+            zone = {
+                "id": "home", "name": "Home", "type": "circle", "tracker_id": "default",
+                "center": {"latitude": 10.0, "longitude": 106.0}, "radius_meters": 100,
+                "enabled": True, "notify_on_entry": True, "notify_on_exit": True, "email_enabled": False,
+            }
+            save_geofences(geofences_path(root), [zone])
+            now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+            source = data / "current_location.json"
+            source.write_text(json.dumps({
+                "latitude": 10.01, "longitude": 106.01,
+                "last_reported_at": (now - timedelta(minutes=5)).isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            lock = threading.Lock()
+            logger = logging.getLogger("test-geofences")
+            _collect_history_once(config, root, root / "data" / "location_history.jsonl", lock, logger)
+            source.write_text(json.dumps({
+                "latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": (now - timedelta(minutes=1)).isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            _collect_history_once(config, root, root / "data" / "location_history.jsonl", lock, logger)
+            state = json.loads(geofence_state_path(root).read_text(encoding="utf-8"))
+            self.assertEqual([event["event"] for event in state["events"]], ["entry"])
+            self.assertFalse((data / "location_history.jsonl").exists())
+            activities = _read_activity(data / "dashboard_activity.jsonl")
+            self.assertTrue(any("entered Home" in item["title"] for item in activities))
+            self.assertNotIn("latitude", json.dumps(activities))
+            self.assertEqual(load_geofences(geofences_path(root))[0]["id"], "home")
+
     def test_test_report_is_visible_but_never_sendable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -179,6 +219,20 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(end_day.isoformat(), "2027-01-02")
         self.assertEqual(start_time.isoformat(), "2027-01-01T00:00:00+07:00")
         self.assertEqual(end_time.isoformat(), "2027-01-03T00:00:00+07:00")
+
+    def test_geofence_date_window_defaults_to_last_30_days(self):
+        zone = ZoneInfo("Asia/Ho_Chi_Minh")
+        start_day, end_day, start_time, end_time = _geofence_date_window({}, zone)
+        self.assertEqual((end_day - start_day).days, 29)
+        self.assertEqual(start_time.hour, 0)
+        self.assertEqual(end_time.date(), end_day + timedelta(days=1))
+
+    def test_geofence_date_window_rejects_reversed_dates(self):
+        with self.assertRaises(ValueError):
+            _geofence_date_window(
+                {"from": ["2027-01-03"], "to": ["2027-01-02"]},
+                ZoneInfo("Asia/Ho_Chi_Minh"),
+            )
 
     def test_history_date_window_rejects_reversed_dates(self):
         with self.assertRaises(ValueError):
