@@ -653,6 +653,21 @@ def _load_dashboard_settings(config: dict[str, Any], path: Path, logger: logging
         return config
 
 
+def _geofence_date_window(
+    query: dict[str, list[str]], zone: ZoneInfo
+) -> tuple[date, date, datetime, datetime]:
+    today = datetime.now(zone).date()
+    start_text = query.get("from", [""])[0].strip()
+    end_text = query.get("to", [""])[0].strip()
+    end_day = date.fromisoformat(end_text) if end_text else today
+    start_day = date.fromisoformat(start_text) if start_text else end_day - timedelta(days=29)
+    if start_day > end_day:
+        raise ValueError("Visit report start date must not be after its end date")
+    start_time = datetime.combine(start_day, datetime.min.time(), tzinfo=zone)
+    end_time = datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    return start_day, end_day, start_time, end_time
+
+
 def _history_date_window(
     query: dict[str, list[str]], zone: ZoneInfo, retention_days: int
 ) -> tuple[date | None, date | None, datetime | None, datetime | None]:
@@ -1360,6 +1375,57 @@ def run_dashboard(
                     logger.exception("Could not read private location history for tracker %s", selected["id"])
                     self._reply(500, {"ok": False, "error": "location_history_unavailable"})
                 return
+            if request_path in {"/api/geofences", "/api/geofences/visits"}:
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    selected = get_tracker(current_config, query.get("tracker_id", [None])[0])
+                    zone_filter = query.get("geofence_id", [None])[0]
+                    with shared["history_lock"]:
+                        zones = [
+                            item for item in load_geofences(geofences_path(root))
+                            if item.get("tracker_id") == selected["id"]
+                        ]
+                        state_summary = geofence_state_summary(
+                            geofence_state_path(root), zones, selected["id"]
+                        )
+                        if request_path == "/api/geofences":
+                            for item in zones:
+                                item["current_state"] = state_summary.get(item["id"], {}).get("inside")
+                                item["last_reported_at"] = state_summary.get(item["id"], {}).get("last_reported_at")
+                                item["visits"] = geofence_visits(
+                                    geofence_state_path(root), selected["id"], item["id"]
+                                )[:20]
+                                item["recent_events"] = recent_geofence_events(
+                                    geofence_state_path(root), selected["id"], item["id"], limit=20
+                                )
+                            self._reply(200, {
+                                "ok": True,
+                                "tracker_id": selected["id"],
+                                "tracker_name": selected["name"],
+                                "zones": zones,
+                            })
+                            return
+                        start_day, end_day, start_time, end_time = _geofence_date_window(
+                            query, ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))
+                        )
+                        if zone_filter and not any(item["id"] == zone_filter for item in zones):
+                            raise ValueError("Unknown geofence for the selected tracker")
+                        visits = geofence_visits(
+                            geofence_state_path(root), selected["id"], zone_filter, start_time, end_time
+                        )
+                    self._reply(200, {
+                        "ok": True,
+                        "tracker_id": selected["id"],
+                        "from": start_day.isoformat(),
+                        "to": end_day.isoformat(),
+                        "visits": visits[:1000],
+                        "total_count": len(visits),
+                    })
+                except (OSError, ValueError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:180]})
+                return
             if request_path == "/api/settings":
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 requested_tracker = query.get("tracker_id", [None])[0]
@@ -1383,7 +1449,10 @@ def run_dashboard(
                     return
                 self._logout()
                 return
-            if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}:
+            if request_path not in {
+                "/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear",
+                "/api/geofences/save", "/api/geofences/delete", legacy_send_path,
+            }:
                 self._reply(404, {"ok": False, "error": "not_found"})
                 return
             if not self._require_auth():
@@ -1396,6 +1465,60 @@ def run_dashboard(
                 return
             if not isinstance(payload, dict):
                 self._reply(400, {"ok": False, "error": "Request body must be a JSON object"})
+                return
+
+            if request_path == "/api/geofences/save":
+                try:
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    requested_tracker = payload.get("tracker_id")
+                    if requested_tracker is None and len(list_trackers(current_config, include_disabled=False)) > 1:
+                        raise ValueError("Specify tracker_id when multiple trackers are configured")
+                    selected = get_tracker(current_config, requested_tracker)
+                    candidate = dict(payload)
+                    candidate["tracker_id"] = selected["id"]
+                    zone = validate_geofence(candidate)
+                    with shared["history_lock"]:
+                        zones = load_geofences(geofences_path(root))
+                        existing = next((item for item in zones if item["id"] == zone["id"]), None)
+                        if existing and existing.get("tracker_id") != selected["id"]:
+                            raise ValueError("That geofence belongs to a different tracker")
+                        if existing:
+                            zone["created_at"] = existing.get("created_at", zone["created_at"])
+                            zones = [zone if item["id"] == zone["id"] else item for item in zones]
+                        else:
+                            zones.append(zone)
+                        save_geofences(geofences_path(root), zones)
+                    shared["history_wakeup"].set()
+                    self._reply(200, {"ok": True, "geofence": zone})
+                except (OSError, ValueError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:180]})
+                return
+
+            if request_path == "/api/geofences/delete":
+                try:
+                    geofence_id = payload.get("id")
+                    if not isinstance(geofence_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", geofence_id):
+                        raise ValueError("A valid geofence ID is required")
+                    with shared["lock"]:
+                        current_config = copy.deepcopy(shared["config"])
+                    requested_tracker = payload.get("tracker_id")
+                    if requested_tracker is None and len(list_trackers(current_config, include_disabled=False)) > 1:
+                        raise ValueError("Specify tracker_id when multiple trackers are configured")
+                    selected = get_tracker(current_config, requested_tracker)
+                    with shared["history_lock"]:
+                        zones = load_geofences(geofences_path(root))
+                        existing = next((item for item in zones if item["id"] == geofence_id), None)
+                        if not existing or existing.get("tracker_id") != selected["id"]:
+                            raise ValueError("Geofence not found for the selected tracker")
+                        save_geofences(
+                            geofences_path(root),
+                            [item for item in zones if item["id"] != geofence_id],
+                        )
+                        remove_geofence_state(geofence_state_path(root), geofence_id)
+                    self._reply(200, {"ok": True, "deleted_id": geofence_id})
+                except (OSError, ValueError) as exc:
+                    self._reply(400, {"ok": False, "error": str(exc)[:180]})
                 return
 
             if request_path == "/api/location-history/clear":
