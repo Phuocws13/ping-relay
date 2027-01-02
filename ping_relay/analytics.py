@@ -75,7 +75,7 @@ def analyze_location_history(
             invalid_points += 1
             continue
         accuracy = entry.get("accuracy_meters")
-        if entry.get("is_inaccurate") is True or (
+        if entry.get("is_inaccurate") is True or entry.get("is_old") is True or (
             isinstance(accuracy, (int, float)) and not isinstance(accuracy, bool)
             and accuracy > _MAX_ANALYSIS_ACCURACY_METERS
         ):
