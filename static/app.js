@@ -990,7 +990,10 @@
         + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
         + '<small>' + escapeHtml(visitText) + '</small>'
         + (visitRows ? '<div class="geofence-recent-visits">' + visitRows + '</div>' : '')
-        + '<div class="geofence-card-actions"><button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
+        + '<div class="geofence-card-actions">'
+        + (zone.type === "circle"
+          ? '<button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
+          : '<button type="button" disabled title="Polygon editing is not available in the dashboard yet">Edit</button>')
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
         + '</article>';
     }).join("");
