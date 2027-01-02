@@ -26,6 +26,7 @@ from ping_relay.dashboard import (
     hash_dashboard_password,
     verify_dashboard_password,
     _history_date_window,
+    _geofence_date_window,
 )
 
 
@@ -156,6 +157,45 @@ class DashboardTests(unittest.TestCase):
             _collect_history_once(config, root, history_path, lock, logging.getLogger("test"))
             self.assertFalse(history_path.exists())
 
+    def test_geofences_are_collected_without_enabling_location_history(self):
+        from ping_relay.geofences import load_geofences, geofence_state_path, geofences_path, save_geofences
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data = root / "data"
+            data.mkdir()
+            config = sample_config()
+            config["dashboard"]["history_enabled"] = False
+            zone = {
+                "id": "home", "name": "Home", "type": "circle", "tracker_id": "default",
+                "center": {"latitude": 10.0, "longitude": 106.0}, "radius_meters": 100,
+                "enabled": True, "notify_on_entry": True, "notify_on_exit": True, "email_enabled": False,
+            }
+            save_geofences(geofences_path(root), [zone])
+            now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+            source = data / "current_location.json"
+            source.write_text(json.dumps({
+                "latitude": 10.01, "longitude": 106.01,
+                "last_reported_at": (now - timedelta(minutes=5)).isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            lock = threading.Lock()
+            logger = logging.getLogger("test-geofences")
+            _collect_history_once(config, root, root / "data" / "location_history.jsonl", lock, logger)
+            source.write_text(json.dumps({
+                "latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": (now - timedelta(minutes=1)).isoformat(),
+                "source": "test fixture",
+            }), encoding="utf-8")
+            _collect_history_once(config, root, root / "data" / "location_history.jsonl", lock, logger)
+            state = json.loads(geofence_state_path(root).read_text(encoding="utf-8"))
+            self.assertEqual([event["event"] for event in state["events"]], ["entry"])
+            self.assertFalse((data / "location_history.jsonl").exists())
+            activities = _read_activity(data / "dashboard_activity.jsonl")
+            self.assertTrue(any("entered Home" in item["title"] for item in activities))
+            self.assertNotIn("latitude", json.dumps(activities))
+            self.assertEqual(load_geofences(geofences_path(root))[0]["id"], "home")
+
     def test_test_report_is_visible_but_never_sendable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -179,6 +219,20 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(end_day.isoformat(), "2027-01-02")
         self.assertEqual(start_time.isoformat(), "2027-01-01T00:00:00+07:00")
         self.assertEqual(end_time.isoformat(), "2027-01-03T00:00:00+07:00")
+
+    def test_geofence_date_window_defaults_to_last_30_days(self):
+        zone = ZoneInfo("Asia/Ho_Chi_Minh")
+        start_day, end_day, start_time, end_time = _geofence_date_window({}, zone)
+        self.assertEqual((end_day - start_day).days, 29)
+        self.assertEqual(start_time.hour, 0)
+        self.assertEqual(end_time.date(), end_day + timedelta(days=1))
+
+    def test_geofence_date_window_rejects_reversed_dates(self):
+        with self.assertRaises(ValueError):
+            _geofence_date_window(
+                {"from": ["2027-01-03"], "to": ["2027-01-02"]},
+                ZoneInfo("Asia/Ho_Chi_Minh"),
+            )
 
     def test_history_date_window_rejects_reversed_dates(self):
         with self.assertRaises(ValueError):
@@ -520,8 +574,9 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('id="mapSearchInput"', self.html)
         self.assertNotIn('id="mapSubtitle"', self.html)
         self.assertNotIn('data-map-action=', self.html)
-        self.assertEqual(self.html.count('data-map-section='), 3)
+        self.assertEqual(self.html.count('data-map-section='), 4)
         self.assertIn('data-map-section="locationHistorySection"', self.html)
+        self.assertIn('data-map-section="geofenceSection"', self.html)
         self.assertIn('id="diagnosticsButton"', self.html)
         self.assertIn('id="settingsButton"', self.html)
         self.assertIn('id="lockButton"', self.html)
@@ -581,7 +636,10 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('if request_path == "/api/settings":', get_handler)
         self.assertIn('_public_settings(shared["config"], requested_tracker)', get_handler)
         self.assertNotIn("payload.get(", get_handler)
-        self.assertIn('if request_path not in {"/api/send", "/api/settings", "/api/refresh", "/api/location-history/clear", legacy_send_path}', post_handler)
+        self.assertIn('"/api/geofences/save"', post_handler)
+        self.assertIn('"/api/geofences/delete"', post_handler)
+        self.assertIn('if request_path == "/api/geofences/save":', post_handler)
+        self.assertIn('if request_path == "/api/geofences/delete":', post_handler)
         self.assertIn("if not self._require_auth():", post_handler)
         self.assertIn("payload = self._read_json()", post_handler)
         self.assertIn("if not isinstance(payload, dict):", post_handler)
@@ -605,6 +663,19 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('"trackers": tracker_results', self.server)
         self.assertIn('tracker_history_path(root, current_config, selected["id"])', self.server)
         self.assertIn('if payload.get("tracker_id") is None and len(list_trackers', self.server)
+
+    def test_geofence_dashboard_ui_and_background_worker_are_wired(self):
+        self.assertIn('id="geofenceSection"', self.html)
+        self.assertIn('id="geofenceOverlay"', self.html)
+        self.assertIn('id="geofenceEmailInput"', self.html)
+        self.assertIn('api(geofenceRequestUrl())', self.javascript)
+        self.assertIn('api("/api/geofences/save"', self.javascript)
+        self.assertIn('api("/api/geofences/delete"', self.javascript)
+        self.assertIn('def evaluate_geofences(', (Path(__file__).resolve().parents[1] / "ping_relay" / "geofences.py").read_text(encoding="utf-8"))
+        self.assertIn('zones = load_geofences(geofences_path(root))', self.server)
+        self.assertIn('"/api/geofences/visits"', self.server)
+        self.assertIn('item["current_state"] = None', self.server)
+        self.assertIn("Only monitor a tracker you own or whose location has been knowingly shared with you.", self.html)
 
     def test_dashboard_status_helper_keeps_legacy_fields_and_returns_all_tracks(self):
         self.assertIn("def _dashboard_status_payload(", self.server)
