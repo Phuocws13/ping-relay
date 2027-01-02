@@ -844,6 +844,18 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn("line-height: 1.55", self.css)
         self.assertIn("font-variant-numeric: tabular-nums", self.css)
 
+    def test_map_first_gui_refresh_keeps_navigation_and_map_responsive(self):
+        self.assertIn("Ping-relay 1.22.0 — map-first GUI refresh", self.css)
+        self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr))", self.css)
+        self.assertIn(".sidebar-navigation .map-category", self.css)
+        self.assertIn("@media (max-width: 700px)", self.css)
+        self.assertIn(':root[data-theme="dark"] .location-section', self.css)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", self.css)
+        self.assertIn('id="map"', self.html)
+        self.assertIn('id="mapSearchInput"', self.html)
+        self.assertIn('id="mapLayersButton"', self.html)
+        self.assertIn('id="locationHistorySection"', self.html)
+        self.assertIn('id="geofenceSection"', self.html)
 
 
 if __name__ == "__main__":
