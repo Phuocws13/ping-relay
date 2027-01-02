@@ -26,6 +26,8 @@
   let mapLibraryPromise = null;
   const trackerMarkers = new Map();
   const trackerMarkerTimes = new Map();
+  const geofenceLayers = new Map();
+  let loadedGeofences = [];
   let selectedTrackerId = storageGet("localStorage", "pingrelay_active_tracker") || "";
   let lastSelectedTrackerId = "";
   let searchMarker = null;
@@ -122,6 +124,11 @@
     $("reportSource").textContent = "—";
     $("lastChecked").textContent = "—";
     $("activityList").innerHTML = '<div class="empty-activity">Sign in to view recent activity.</div>';
+    $("geofenceStatus").textContent = "Sign in to view geofences.";
+    $("geofenceList").innerHTML = "";
+    $("geofenceOverlay").classList.add("hidden");
+    loadedGeofences = [];
+    geofenceLayers.clear();
     currentStatus = null;
     stopHistoryPlayback();
     historyEntries = [];
@@ -144,6 +151,7 @@
     }
     trackerMarkers.clear();
     trackerMarkerTimes.clear();
+    geofenceLayers.clear();
     lastSelectedTrackerId = "";
     searchMarker = null;
     streetLayer = null;
@@ -211,6 +219,7 @@
       return;
     }
     map = L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: true }).setView([20, 0], 2);
+    renderGeofenceMap();
     streetLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -881,6 +890,143 @@
     }).join("");
   }
 
+  function geofenceRequestUrl() {
+    const params = new URLSearchParams();
+    if (selectedTrackerId) params.set("tracker_id", selectedTrackerId);
+    return "/api/geofences" + (params.toString() ? "?" + params.toString() : "");
+  }
+
+  function formatVisitDuration(minutes) {
+    const total = Math.max(0, Math.round(Number(minutes) || 0));
+    const hours = Math.floor(total / 60);
+    const remainder = total % 60;
+    if (hours && remainder) return hours + "h " + remainder + "m";
+    if (hours) return hours + "h";
+    return remainder + "m";
+  }
+
+  function formatVisitTime(value) {
+    if (!value) return "Unknown";
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "Unknown" : parsed.toLocaleString();
+  }
+
+  function renderGeofenceMap() {
+    if (!map || !window.L) return;
+    for (const layer of geofenceLayers.values()) map.removeLayer(layer);
+    geofenceLayers.clear();
+    loadedGeofences.forEach((zone) => {
+      let layer = null;
+      if (zone.type === "circle" && zone.center) {
+        layer = L.circle(
+          [Number(zone.center.latitude), Number(zone.center.longitude)],
+          {
+            radius: Number(zone.radius_meters),
+            color: "#2563eb",
+            weight: 2,
+            opacity: 0.9,
+            fillColor: "#3b82f6",
+            fillOpacity: 0.08
+          }
+        );
+      } else if (zone.type === "polygon" && Array.isArray(zone.vertices)) {
+        layer = L.polygon(
+          zone.vertices.map((point) => [Number(point.latitude), Number(point.longitude)]),
+          { color: "#2563eb", weight: 2, opacity: 0.9, fillColor: "#3b82f6", fillOpacity: 0.08 }
+        );
+      }
+      if (!layer) return;
+      const state = zone.current_state === true ? "Inside" : zone.current_state === false ? "Outside" : "Waiting for report";
+      layer.bindPopup("<strong>" + escapeHtml(zone.name) + "</strong><br>"
+        + escapeHtml(zone.type === "circle" ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m radius" : "Polygon area")
+        + "<br><small>" + state + "</small>");
+      layer.addTo(map);
+      geofenceLayers.set(zone.id, layer);
+    });
+  }
+
+  function renderGeofences(data) {
+    loadedGeofences = Array.isArray(data.zones) ? data.zones : [];
+    const list = $("geofenceList");
+    if (!loadedGeofences.length) {
+      $("geofenceStatus").textContent = "No geofences for this tracker yet. Add a circle to start recording visits.";
+      list.innerHTML = '<div class="empty-activity">Create a zone around a place you want to monitor. Entry and exit detection starts with the next valid report.</div>';
+      renderGeofenceMap();
+      return;
+    }
+
+    const configured = loadedGeofences.filter((zone) => zone.enabled !== false).length;
+    $("geofenceStatus").textContent = configured + " active zone(s) · monitored in the background while PingRelay is running.";
+    list.innerHTML = loadedGeofences.map((zone) => {
+      const state = zone.current_state === true ? "Inside now"
+        : zone.current_state === false ? "Outside" : "Waiting for report";
+      const visits = Array.isArray(zone.visits) ? zone.visits : [];
+      const lastVisit = visits[0];
+      const visitText = lastVisit
+        ? ((lastVisit.status === "inside" ? "Started " : "Last visit ")
+          + escapeHtml(formatVisitTime(lastVisit.entry_at))
+          + (lastVisit.duration_minutes !== null && lastVisit.duration_minutes !== undefined
+            ? " · " + escapeHtml(formatVisitDuration(lastVisit.duration_minutes)) : ""))
+        : "No visits recorded yet";
+      const shapeText = zone.type === "circle"
+        ? "Circle · " + Math.round(Number(zone.radius_meters)) + " m"
+        : "Polygon area";
+      const emailText = zone.email_enabled ? "Email alerts on" : "Email alerts off";
+      return '<article class="geofence-card" data-geofence-card="' + escapeHtml(zone.id) + '">'
+        + '<div class="geofence-card-heading"><strong>' + escapeHtml(zone.name) + '</strong>'
+        + '<span class="geofence-state ' + (zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
+        + escapeHtml(state) + '</span></div>'
+        + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
+        + '<small>' + visitText + '</small>'
+        + '<div class="geofence-card-actions"><button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
+        + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
+        + '</article>';
+    }).join("");
+    renderGeofenceMap();
+  }
+
+  async function reloadGeofences() {
+    const data = await api(geofenceRequestUrl());
+    renderGeofences(data);
+  }
+
+  function openGeofenceEditor(zone = null) {
+    const report = currentStatus?.location?.report;
+    $("geofenceIdInput").value = zone?.id || "";
+    $("geofenceDialogTitle").textContent = zone ? "Edit geofence" : "Add geofence";
+    $("geofenceNameInput").value = zone?.name || "";
+    $("geofenceLatitudeInput").value = zone?.center?.latitude ?? (report && currentStatus.location.state !== "test" ? report.latitude : "");
+    $("geofenceLongitudeInput").value = zone?.center?.longitude ?? (report && currentStatus.location.state !== "test" ? report.longitude : "");
+    $("geofenceRadiusInput").value = zone?.radius_meters ?? 300;
+    $("geofenceEntryInput").checked = zone?.notify_on_entry !== false;
+    $("geofenceExitInput").checked = zone?.notify_on_exit !== false;
+    $("geofenceEmailInput").checked = Boolean(zone?.email_enabled);
+    $("geofenceError").textContent = "";
+    $("geofenceOverlay").classList.remove("hidden");
+    $("geofenceNameInput").focus();
+  }
+
+  function closeGeofenceEditor() {
+    $("geofenceOverlay").classList.add("hidden");
+    $("addGeofenceButton").focus();
+  }
+
+  async function deleteGeofence(geofenceId) {
+    const zone = loadedGeofences.find((item) => item.id === geofenceId);
+    if (!zone) return;
+    if (!window.confirm("Delete the geofence '" + zone.name + "' and its saved visit history?")) return;
+    try {
+      await api("/api/geofences/delete", {
+        method: "POST",
+        body: JSON.stringify({ id: geofenceId, tracker_id: selectedTrackerId })
+      });
+      showToast("Geofence and its visit history deleted.", "success");
+      await reloadGeofences();
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
   async function refreshDashboard(showErrors = false, manual = false) {
     if (!authenticated || refreshInProgress) return;
     refreshInProgress = true;
@@ -906,9 +1052,18 @@
         locationHistory = lastHistoryResponse;
         if (showErrors) showToast("Location history is temporarily unavailable.", "error");
       }
+      let geofenceData = { zones: [] };
+      try {
+        geofenceData = await api(geofenceRequestUrl());
+      } catch (error) {
+        if (error.message === "Unauthorized") throw error;
+        $("geofenceStatus").textContent = "Geofences are temporarily unavailable.";
+        if (showErrors) showToast("Could not load geofences.", "error");
+      }
       renderStatus(status);
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
+      renderGeofences(geofenceData);
       setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
       if (manual) {
@@ -1161,6 +1316,13 @@
         if (error.message === "Unauthorized") throw error;
         locationHistory = lastHistoryResponse;
       }
+      let geofenceData = { zones: [] };
+      try {
+        geofenceData = await api(geofenceRequestUrl());
+      } catch (error) {
+        if (error.message === "Unauthorized") throw error;
+        $("geofenceStatus").textContent = "Geofences are temporarily unavailable.";
+      }
       if (!authenticated) return;
 
       const shell = $("appShell");
@@ -1172,6 +1334,7 @@
       renderStatus(status);
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
+      renderGeofences(geofenceData);
       setConnection(true, `PingRelay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
@@ -1183,6 +1346,7 @@
         initMap();
         if (map && currentStatus) renderTrackerMarkers(syncTrackerSelector(currentStatus));
         drawHistoryRoute(true);
+        renderGeofenceMap();
         window.setTimeout(() => { if (authenticated && map) map.invalidateSize(); }, 120);
       });
     } catch (error) {
@@ -1268,6 +1432,55 @@
   });
   document.querySelectorAll("[data-map-section]").forEach((button) => {
     button.addEventListener("click", () => focusDetailsSection(button.dataset.mapSection));
+  });
+  $("addGeofenceButton").addEventListener("click", () => openGeofenceEditor());
+  $("closeGeofence").addEventListener("click", closeGeofenceEditor);
+  $("cancelGeofence").addEventListener("click", closeGeofenceEditor);
+  $("geofenceOverlay").addEventListener("click", (event) => {
+    if (event.target === $("geofenceOverlay")) closeGeofenceEditor();
+  });
+  $("geofenceList").addEventListener("click", (event) => {
+    const edit = event.target.closest("[data-geofence-edit]");
+    const remove = event.target.closest("[data-geofence-delete]");
+    if (edit) {
+      const zone = loadedGeofences.find((item) => item.id === edit.dataset.geofenceEdit);
+      if (zone) openGeofenceEditor(zone);
+    } else if (remove) {
+      deleteGeofence(remove.dataset.geofenceDelete);
+    }
+  });
+  $("geofenceForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("saveGeofence");
+    button.disabled = true;
+    button.textContent = "Saving…";
+    $("geofenceError").textContent = "";
+    const payload = {
+      id: $("geofenceIdInput").value || undefined,
+      tracker_id: selectedTrackerId,
+      name: $("geofenceNameInput").value.trim(),
+      type: "circle",
+      center: {
+        latitude: Number($("geofenceLatitudeInput").value),
+        longitude: Number($("geofenceLongitudeInput").value)
+      },
+      radius_meters: Number($("geofenceRadiusInput").value),
+      enabled: true,
+      notify_on_entry: $("geofenceEntryInput").checked,
+      notify_on_exit: $("geofenceExitInput").checked,
+      email_enabled: $("geofenceEmailInput").checked
+    };
+    try {
+      await api("/api/geofences/save", { method: "POST", body: JSON.stringify(payload) });
+      $("geofenceOverlay").classList.add("hidden");
+      showToast("Geofence saved.", "success");
+      await reloadGeofences();
+    } catch (error) {
+      $("geofenceError").textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Save zone";
+    }
   });
   $("lockButton").addEventListener("click", () => lockDashboard("Dashboard locked. Sign in to continue."));
   $("mapRefreshButton").addEventListener("click", () => refreshDashboard(true, true));
