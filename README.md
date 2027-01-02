@@ -4,7 +4,15 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.27.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, Ping-relay reads location reports from a local JSON bridge.
+> **Current version: 1.27.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. Direct Apple Find My retrieval for the selected 45297 / CM816 accessory is **not implemented or verified**; the active location input remains the local JSON bridge.
+
+> **Documentation:** [Operations guide](docs/OPERATIONS.md) · [Complete changelog](CHANGELOG.md)
+
+## What's current in 1.27.0
+
+- **1.26.0 security baseline:** stronger newly generated password hashes, bounded HTTP concurrency and socket timeouts, safer login-file replacement, tighter browser security headers, and restrictive systemd defaults.
+- **1.27.0 performance work:** geofence dashboard summaries use one state-document read; geofence evaluation indexes open visits rather than repeatedly scanning retained visits; duplicate reports avoid unnecessary state-file replacement; and location-history queries stream the source once into a bounded 20,000-line window.
+- **Compatibility preserved:** the release adds no mandatory Python packages and does not change the JSON bridge, email delivery, tracker configuration, authentication flow, or Tailscale/network settings.
 
 ## Features
 
@@ -27,6 +35,7 @@ Ping-relay is a lightweight, self-hosted location reporting dashboard and notifi
 - Explicit tracker profiles for Apple AirTag, UGREEN FineTrack (including 45297 / CM816), other Find My network accessories, and unknown devices. Profiles identify hardware in the dashboard; they do not provide direct Apple location retrieval, so the existing local JSON bridge remains the active input.
 - Local Find My readiness check (`findmy-check`) that reports optional library metadata only; it does not sign in, make network requests, or inspect account/key files.
 - History queries stream the JSONL file once, retain only the bounded latest 20,000 rows in memory, compact invalid/expired entries, and parse sort timestamps once per entry.
+- Geofence dashboard summaries group visits and events from one state-file read; evaluation indexes the newest open visit per tracker/zone and avoids rewriting state for duplicate reports when no retention cleanup is needed.
 - Optional location history, disabled by default, automatically collected by the service in the background even when no browser is open, with unique-report deduplication, private file permissions, manual clearing, and 1/3/7/14-day automatic retention. Includes date filters, observed-report route playback, stop/trip insights, an optional quality-filtered density heatmap, and CSV/GPX exports. Detected stop centers open in Google Maps, and trips offer Google Maps direction suggestions; these are not reconstructed tracker routes. Long report gaps remain unconnected.
 - Optional location-quality metadata: horizontal accuracy, source quality flags, grouped sample count, and coarse battery status. Missing metadata remains unknown rather than being invented.
 - Geofence monitoring runs in the service background even when Location History collection is disabled. Dashboard geofence summaries are grouped from one state-file read, and repeated reports do not rewrite unchanged state; the background collector reuses the geofence definitions it has already loaded. It uses only new, recent, quality-checked reports, establishes a baseline on the first observation, re-baselines after long gaps, and keeps a 30-day local visit/event history.
@@ -125,7 +134,7 @@ sudo systemctl enable --now ping-relay.service
 sudo systemctl status ping-relay.service
 ```
 
-The current application uses the `ping_relay` Python package (v1.13.0) and the `./ping-relay` launcher. The old package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
+The current application uses the `ping_relay` Python package at **v1.27.0** and the `./ping-relay` launcher. Confirm the installed checkout with `./ping-relay --version`. The legacy package path is not required. The v0.1.0 archived source remains unchanged solely as a historical release record.
 
 An optional daily send timer is provided, but it is **not enabled by default**. Enable it only after a real location provider has been installed and tested:
 
@@ -366,34 +375,24 @@ To validate the currently configured bridge instead, run `./ping-relay validate-
 - Backup archives include `.env`, configuration, and saved application data. They are stored locally in `backups/` with owner-only permissions but are not encrypted. Keep archives private and copy them securely off the Pi for protection against device or storage failure.
 - The map uses Leaflet from a browser CDN and OpenStreetMap raster tiles. The viewing device needs internet access for these assets and tiles. Tile requests reveal the approximate map area being viewed to the tile provider; Ping-relay's access token and email credentials are not sent to the tile provider.
 
-## Versions
+## Release history
 
-- **1.3.0** — Added scheduled protected backups of configuration, `.env`, and application data, manifest/SHA-256 verification, retention, manual backup-list/verify commands, guarded restore with a pre-restore safety snapshot, and backup health diagnostics.
-- **1.2.1** — Fixed a diagnostics `NameError` by importing the shared project-path resolver used for provider and log-file checks.
-- **1.2.0** — Fixed the stale overflow-menu callback left in Settings loading and added an authenticated diagnostics view for process uptime, provider/bridge state, SMTP configuration and last delivery, local storage, network bind scope, and history-worker status. SMTP and Tailscale connectivity are explicitly distinguished from local configuration checks.
-- **1.1.0** — Simplified the dashboard by removing repeated controls, collapsing Recent Activity by default, adding timezone-correct history date presets, one-tap Google Maps link copying, and keyboard shortcuts (R refresh, L locate, D details, Escape close). Reduced the desktop sidebar width and tightened report summary cards.
-- **1.0.0** — Renamed the active Python package to `ping_relay`, removed the obsolete `finetrack` launcher, and rebuilt the mobile layout around a full-screen map with a touch-friendly details drawer. Desktop keeps its persistent collapsible details sidebar. Updated tracker defaults for Apple Find My accessory 45297 / CM816.
-- **0.9.0** — Authenticated CSV and GPX-waypoint exports for the selected location-history date range, with safer metadata encoding and export tests.
+The current application version is **1.27.0**. The complete, chronological release notes are maintained in [CHANGELOG.md](CHANGELOG.md), including all releases from the original 0.1.0 archive through 1.27.0.
 
-- **0.8.0** — Date-filtered location-history explorer with a route polyline, report-point selection, timeline playback, and a polished accessible motion system.
-- **0.7.0** — Background location-history collection while the service is running, independent of browser activity; uses the configured automatic-refresh interval and remains opt-in.
-- **0.6.0** — Atomic and strictly validated location bridge, separate TEST-only location simulator and validator, send guard for test reports, optional private location history with configurable retention and manual deletion.
-- **0.5.0** — Login-first privacy screen, lazy-loaded map resources, hidden protected UI before authentication, sun/moon theme indicator, corrected map marker/icon alignment, improved mobile touch targets, reduced public session metadata.
-- **0.4.0** — Dark/light/system themes, collapsible details panel, animations, password-only login, expiring HttpOnly sessions, login throttling, and API/CSRF hardening.
-- **0.3.0** — Ping-relay branding, expanded settings, live dashboard polling, manual provider refresh, clearer report states, and refined responsive map UI.
-- **0.2.0** — Initial map-first dashboard and authenticated API.
-- **0.1.0** — Original CLI, SMTP email, Google Maps link, JSON location bridge, and authenticated webhook. Sanitized source is preserved under `releases/v0.1.0/source/`.
+Check the version of the local checkout with:
 
-The archived v0.1.0 source intentionally preserves the historical source as it existed for that release. Historical references there are not part of the current application UI.
+```bash
+./ping-relay --version
+```
+
+The archived v0.1.0 source intentionally preserves the historical source as it existed for that release. Historical references inside that archive are not part of the current application.
 
 ## Find My integration status
 
-The Apple Find My integration for the selected 45297 / CM816 accessory remains a future task. The current provider interface accepts a validated JSON report; do not describe the tracker as connected until a real report is retrieved and verified.
+**Direct Apple Find My retrieval is not implemented in Ping-relay.** The selected 45297 / CM816 tracker profile is descriptive hardware metadata, not a working connection to Apple's network or an Apple account.
 
-Run `./ping-relay findmy-check` to inspect the locally installed optional FindMy.py package version. This is deliberately a **local-only preflight**: it does not load `.env`, sign in to Apple, contact Apple servers, inspect account/session files, or read accessory key material. The authenticated Diagnostics panel shows the same non-sensitive readiness summary.
+The active provider is `json_file`, which reads a validated report from `data/current_location.json` (or the configured per-tracker file). The dashboard's **Refresh** action re-reads that local file. It does not ask Apple, nearby Apple devices, or the accessory to create a new report.
 
-As of January 1, 2027, PyPI's latest FindMy.py release is 0.10.2. Upstream issue #278 was closed on October 25, 2026 after working report-fetch examples were demonstrated with macOS/iOS-provenance Anisette sessions; this does not mean every Linux provisioning path is fixed. The proposed macOS Anisette integration remains open in [PR #279](https://github.com/malmeloo/FindMy.py/pull/279). More importantly for a fresh Raspberry Pi setup, [issue #286](https://github.com/malmeloo/FindMy.py/issues/286) reports new local Anisette provisioning failures and failed remote-Anisette login attempts. That report says previously provisioned sessions may still work, so **do not delete an existing FindMy.py account/session file or Anisette state as a troubleshooting step**. Ping-relay flags 0.10.2 as a compatibility risk and treats other installed versions as unverified; it does not enable live Find My retrieval based on a version check alone. See [issue #278](https://github.com/malmeloo/FindMy.py/issues/278), [PR #279](https://github.com/malmeloo/FindMy.py/pull/279), and [issue #286](https://github.com/malmeloo/FindMy.py/issues/286).
+The optional `./ping-relay findmy-check` command reports only local FindMy.py distribution metadata. It does not load `.env`, authenticate with Apple, make network requests, import the optional library, inspect account/session files, or read accessory keys. A detected package version is not proof of compatibility or live retrieval. The authenticated Diagnostics panel displays the same limited readiness information.
 
-Research references:
-- https://github.com/malmeloo/FindMy.py
-- https://github.com/stek29/export-findmy
+Do not describe a tracker as connected until a genuine upstream report has been retrieved, validated, and tested end to end. Do not create fake coordinates or use the TEST simulator as a substitute for real tracker data.
