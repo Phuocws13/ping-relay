@@ -579,6 +579,13 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('brandMark.title = online ? "Ping-relay service online" : "Ping-relay service unreachable";', self.javascript)
         self.assertIn('setConnection(true);', self.javascript)
         self.assertIn('setConnection(false);', self.javascript)
+        api_start = self.javascript.index("async function api(")
+        api_end = self.javascript.index("\n  function configureAutoRefresh(", api_start)
+        api_code = self.javascript[api_start:api_end]
+        self.assertIn("response = await fetch(path,", api_code)
+        self.assertIn("} catch (error) {\n      setConnection(false);", api_code)
+        self.assertIn("setConnection(true);\n    let payload;", api_code)
+        self.assertNotIn("setConnection(false)", self.javascript[self.javascript.index("async function refreshDashboard"):self.javascript.index("function configureAutoRefresh")])
         self.assertNotIn("Ping-relay online ·", self.javascript)
         self.assertIn('.brand-mark[data-service-status="online"]', self.css)
         self.assertIn('.brand-mark[data-service-status="offline"]', self.css)
