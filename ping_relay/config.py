@@ -74,6 +74,9 @@ def _validate_trackers(config: dict[str, Any]) -> None:
         provider = tracker.get("provider", config["location"].get("provider", "json_file"))
         if provider not in {"json_file", "findmy"}:
             raise ConfigError(f"{prefix}.provider must be json_file or findmy")
+        device_type = tracker.get("device_type", "find_my_accessory")
+        if device_type not in {"apple_airtag", "ugreen_finetrack", "find_my_accessory", "unknown"}:
+            raise ConfigError(f"{prefix}.device_type must be apple_airtag, ugreen_finetrack, find_my_accessory, or unknown")
         enabled = tracker.get("enabled", True)
         if not isinstance(enabled, bool):
             raise ConfigError(f"{prefix}.enabled must be true or false")

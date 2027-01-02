@@ -1,6 +1,7 @@
 {
   "device": {
-    "name": "Apple Find My tracker (45297 / CM816)"
+    "name": "UGREEN FineTrack (45297 / CM816)",
+    "device_type": "ugreen_finetrack"
   },
   "timezone": "Asia/Ho_Chi_Minh",
   "location": {
