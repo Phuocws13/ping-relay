@@ -1,6 +1,17 @@
 # Changelog
 
 All notable project changes are recorded here.
+## [1.10.0] - 2027-01-02
+
+- Added private local geofences for circles and polygon areas, scoped to the selected tracker, with up to 100 saved zones.
+- Added background entry/exit evaluation that runs independently of Location History collection, visit records with observed durations, a 30-day visits report, and map boundary overlays.
+- Added circle-boundary hysteresis to reduce noisy toggling, an initial observation baseline to avoid false arrival events, and re-baselining across observation gaps longer than two hours.
+- Added source-quality and freshness checks before evaluating a transition. TEST, old, inaccurate, low-accuracy, and stale reports do not change geofence state.
+- Added optional email alerts for entry/exit, explicitly off by default and delivered only to existing configured recipients.
+- Added private owner-only geofence definition/state files, automatic backup coverage, a consent reminder, and reset handling when a zone boundary is edited.
+- Added tests for boundary geometry, state persistence, visit duration, long gaps, quality filtering, geofence collection while history is disabled, and visit date windows.
+
+
 ## [1.9.0] - 2027-01-02
 
 - Added dependency-free local Movement Insights for recorded history: candidate stops, estimated trips between detected stops, observed-window duration, straight-line distance between sightings, and long-gap reporting.
