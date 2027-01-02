@@ -1539,11 +1539,16 @@
     }
 
     const configured = loadedGeofences.filter((zone) => zone.enabled !== false).length;
-    $("geofenceStatus").textContent = configured + " active zone(s) · monitored in the background while PingRelay is running.";
+    const paused = loadedGeofences.length - configured;
+    $("geofenceStatus").textContent = configured + " active zone(s)"
+      + (paused ? " · " + paused + " paused" : "")
+      + " · monitored in the background while PingRelay is running.";
     list.innerHTML = loadedGeofences.map((zone) => {
-      const state = zone.current_state === true ? "Last reported inside"
-        : zone.current_state === false ? "Last reported outside"
-          : "Awaiting a recent report";
+      const isEnabled = zone.enabled !== false;
+      const state = !isEnabled ? "Monitoring paused"
+        : zone.current_state === true ? "Last reported inside"
+          : zone.current_state === false ? "Last reported outside"
+            : "Awaiting a recent report";
       const visits = Array.isArray(zone.visits) ? zone.visits : [];
       const lastVisit = visits[0];
       const visitCount = Number(zone.visit_count || 0);
@@ -1578,7 +1583,7 @@
       }).join("");
       return '<article class="geofence-card" data-geofence-card="' + escapeHtml(zone.id) + '">'
         + '<div class="geofence-card-heading"><strong>' + escapeHtml(zone.name) + '</strong>'
-        + '<span class="geofence-state ' + (zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
+        + '<span class="geofence-state ' + (!isEnabled ? "paused" : zone.current_state === true ? "inside" : zone.current_state === false ? "outside" : "unknown") + '">'
         + escapeHtml(state) + '</span></div>'
         + '<p>' + escapeHtml(shapeText) + ' · ' + escapeHtml(emailText) + '</p>'
         + '<small>' + escapeHtml(visitText) + '</small>'
@@ -1586,6 +1591,7 @@
         + (eventRows ? '<div class="geofence-recent-events">' + eventRows + '</div>' : '')
         + '<div class="geofence-card-actions">'
         + '<button type="button" data-geofence-view="' + escapeHtml(zone.id) + '">View on map</button>'
+        + '<button type="button" data-geofence-toggle="' + escapeHtml(zone.id) + '" aria-label="' + (isEnabled ? "Pause monitoring for " : "Resume monitoring for ") + escapeHtml(zone.name) + '">' + (isEnabled ? "Pause" : "Resume") + '</button>'
         + '<button type="button" data-geofence-edit="' + escapeHtml(zone.id) + '">Edit</button>'
         + '<button type="button" class="danger" data-geofence-delete="' + escapeHtml(zone.id) + '">Delete</button></div>'
         + '</article>';
@@ -1618,6 +1624,7 @@
     $("geofenceEmailInput").checked = Boolean(zone?.email_enabled);
     $("geofenceDwellInput").checked = Boolean(zone?.dwell_enabled);
     $("geofenceDwellMinutesInput").value = zone?.dwell_minutes ?? 30;
+    $("geofenceEnabledInput").checked = zone?.enabled !== false;
     $("geofenceError").textContent = "";
     updateGeofenceShapeFields();
     updateGeofenceDwellFields();
@@ -1628,6 +1635,25 @@
   function closeGeofenceEditor() {
     $("geofenceOverlay").classList.add("hidden");
     $("addGeofenceButton").focus();
+  }
+
+  async function toggleGeofenceMonitoring(geofenceId, button) {
+    const zone = loadedGeofences.find((item) => item.id === geofenceId);
+    if (!zone || !button) return;
+    const enabled = zone.enabled === false;
+    button.disabled = true;
+    try {
+      await api("/api/geofences/save", {
+        method: "POST",
+        body: JSON.stringify({ ...zone, enabled })
+      });
+      showToast("Monitoring " + (enabled ? "resumed" : "paused") + " for '" + zone.name + "'.", "success");
+      await reloadGeofences();
+    } catch (error) {
+      showToast(error.message || "Could not update geofence monitoring.", "error");
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
   }
 
   async function deleteGeofence(geofenceId) {
@@ -2100,10 +2126,13 @@
   });
   $("geofenceList").addEventListener("click", (event) => {
     const view = event.target.closest("[data-geofence-view]");
+    const toggle = event.target.closest("[data-geofence-toggle]");
     const edit = event.target.closest("[data-geofence-edit]");
     const remove = event.target.closest("[data-geofence-delete]");
     if (view) {
       focusGeofenceOnMap(view.dataset.geofenceView);
+    } else if (toggle) {
+      toggleGeofenceMonitoring(toggle.dataset.geofenceToggle, toggle);
     } else if (edit) {
       const zone = loadedGeofences.find((item) => item.id === edit.dataset.geofenceEdit);
       if (zone) openGeofenceEditor(zone);
@@ -2177,7 +2206,7 @@
       } : {
         vertices: geofenceDraftVertices
       }),
-      enabled: true,
+      enabled: $("geofenceEnabledInput").checked,
       notify_on_entry: $("geofenceEntryInput").checked,
       notify_on_exit: $("geofenceExitInput").checked,
       email_enabled: $("geofenceEmailInput").checked,

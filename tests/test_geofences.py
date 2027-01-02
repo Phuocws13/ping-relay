@@ -351,6 +351,51 @@ class GeofenceTests(unittest.TestCase):
             self.assertEqual(events, [])
             self.assertFalse(geofence_state_summary(path, zones, "default")["home"]["inside"])
 
+    def test_pause_resume_interrupts_open_visit_and_rebaselines_without_fake_events(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            zone = validate_geofence(circle())
+            zones = [zone]
+            now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:00:00Z", 10.0, 106.0),
+                "default", "Tracker", now=now
+            ), [])
+            evaluate_geofences(
+                path, zones, report("2027-01-01T00:10:00Z", 10.00001, 106.0),
+                "default", "Tracker", now=now
+            )
+
+            # The save endpoint resets state when enabled changes. This closes
+            # the open visit as interrupted and keeps its observed duration.
+            reset_geofence_monitoring_state(path, "home")
+            visits = geofence_visits(path, "default")
+            self.assertEqual(len(visits), 1)
+            self.assertEqual(visits[0]["status"], "interrupted")
+            self.assertEqual(visits[0]["observed_until"], "2027-01-01T00:10:00+00:00")
+            self.assertEqual(visits[0]["duration_minutes"], 10)
+            self.assertNotIn("home", geofence_state_summary(path, zones, "default"))
+
+            zone["enabled"] = False
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:20:00Z", 10.1, 106.1),
+                "default", "Tracker", now=now
+            ), [])
+            self.assertEqual(geofence_events(path, "default"), [])
+
+            # Resume: the next valid observation is only a baseline, not an
+            # inferred exit/entry across the period when monitoring was off.
+            zone["enabled"] = True
+            self.assertEqual(evaluate_geofences(
+                path, zones, report("2027-01-01T00:30:00Z", 10.1, 106.1),
+                "default", "Tracker", now=now
+            ), [])
+            self.assertEqual(geofence_events(path, "default"), [])
+            visits = geofence_visits(path, "default")
+            self.assertEqual(len(visits), 1)
+            self.assertEqual(visits[0]["status"], "interrupted")
+
     def test_zone_geometry_reset_clears_current_state_but_keeps_completed_visits(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "state.json"

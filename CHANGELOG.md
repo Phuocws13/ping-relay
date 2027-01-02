@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.19.0] - 2027-01-02
+
+- Added one-click Pause/Resume controls to saved geofence cards and an Enable monitoring setting in the editor.
+- Pausing stops new zone evaluations while retaining the saved boundary and past event/visit history; an open visit is closed as interrupted at its last observation.
+- Resuming clears the prior live baseline and waits for the next fresh report, avoiding inferred transitions during the pause.
+- Added regression coverage for interrupted visits, resume baselining, and dashboard state preservation without adding storage or dependencies.
+
 ## [1.18.0] - 2027-01-02
 
 - Added a tracker-, zone-, and date-filtered geofence event log for entry, exit, and dwell events, using the existing local 30-day event store.

@@ -1547,7 +1547,8 @@ button, input, textarea, select {
 .geofence-state.inside { color:#166534; background:#dcfce7; }
 .geofence-state.outside { color:#475569; background:#e2e8f0; }
 .geofence-state.unknown { color:#92400e; background:#fef3c7; }
-.geofence-card-actions { display:flex; gap:7px; margin-top:2px; }
+.geofence-state.paused { color:#475569; background:#e2e8f0; }
+.geofence-card-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:2px; }
 .geofence-card-actions button {
   min-height:30px; padding:5px 10px; border:1px solid #d6dfeb;
   border-radius:8px; background:#fff; color:#334155;
@@ -1570,6 +1571,7 @@ button, input, textarea, select {
 :root[data-theme="dark"] .geofence-state.inside { color:#bbf7d0; background:#14532d; }
 :root[data-theme="dark"] .geofence-state.outside { color:#cbd5e1; background:#334155; }
 :root[data-theme="dark"] .geofence-state.unknown { color:#fde68a; background:#78350f; }
+:root[data-theme="dark"] .geofence-state.paused { color:#cbd5e1; background:#334155; }
 :root[data-theme="dark"] .geofence-card-actions button {
   border-color:#475569; background:#1e293b; color:#dce6f3;
 }
