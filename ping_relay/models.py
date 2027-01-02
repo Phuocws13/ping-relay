@@ -18,6 +18,11 @@ class LocationReport:
     last_reported_at: datetime
     source: str
     is_test: bool = False
+    accuracy_meters: float | None = None
+    is_inaccurate: bool = False
+    is_old: bool = False
+    sample_count: int = 1
+    battery_status: int | None = None
 
     @classmethod
     def from_mapping(cls, data: dict[str, Any], default_device_name: str) -> "LocationReport":
@@ -60,6 +65,36 @@ class LocationReport:
         if any(ord(ch) < 32 for ch in device_name + source):
             raise LocationError("device_name and source cannot contain control characters")
 
+        raw_accuracy = data.get("accuracy_meters", data.get("accuracy"))
+        if raw_accuracy is None:
+            accuracy_meters = None
+        elif (isinstance(raw_accuracy, bool) or not isinstance(raw_accuracy, (int, float))
+                or not math.isfinite(float(raw_accuracy)) or not 0 <= float(raw_accuracy) <= 1_000_000):
+            raise LocationError("accuracy_meters must be a finite number between 0 and 1000000")
+        else:
+            accuracy_meters = float(raw_accuracy)
+
+        raw_inaccurate = data.get("is_inaccurate", False)
+        raw_old = data.get("is_old", False)
+        if not isinstance(raw_inaccurate, bool) or not isinstance(raw_old, bool):
+            raise LocationError("is_inaccurate and is_old must be JSON booleans")
+
+        raw_sample_count = data.get("sample_count", 1)
+        if (isinstance(raw_sample_count, bool) or not isinstance(raw_sample_count, int)
+                or not 1 <= raw_sample_count <= 1_000_000):
+            raise LocationError("sample_count must be an integer between 1 and 1000000")
+
+        raw_battery_status = data.get("battery_status")
+        if raw_battery_status is None and isinstance(data.get("battery"), dict):
+            raw_battery_status = data["battery"].get("status")
+        if raw_battery_status is None:
+            battery_status = None
+        elif (isinstance(raw_battery_status, bool) or not isinstance(raw_battery_status, int)
+                or raw_battery_status not in {0, 1, 2, 3, 4}):
+            raise LocationError("battery_status must be an integer from 0 (unknown) to 4 (critical)")
+        else:
+            battery_status = raw_battery_status
+
         return cls(
             device_name=device_name,
             latitude=latitude,
@@ -67,4 +102,9 @@ class LocationReport:
             last_reported_at=timestamp,
             source=source,
             is_test=is_test,
+            accuracy_meters=accuracy_meters,
+            is_inaccurate=raw_inaccurate,
+            is_old=raw_old,
+            sample_count=raw_sample_count,
+            battery_status=battery_status,
         )
