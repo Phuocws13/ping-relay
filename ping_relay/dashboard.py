@@ -1511,7 +1511,7 @@ def run_dashboard(
                 return
 
             try:
-                payload = self._read_json(maximum=700_000 if request_path == "/api/geofences/import" else 8192)
+                payload = self._read_json(maximum=1_100_000 if request_path == "/api/geofences/import" else 8192)
             except ValueError as exc:
                 self._reply(400, {"ok": False, "error": str(exc)})
                 return
