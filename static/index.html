@@ -170,6 +170,13 @@
           <button type="button" id="geofenceDrawingFinish" class="primary-button">Finish</button>
         </div>
       </div>
+      <div class="map-drawing-panel" id="geofenceCirclePickPanel" role="region" aria-label="Circle center selection" hidden>
+        <div class="map-drawing-heading"><strong>Pick circle center</strong></div>
+        <p>Click the map once to set the circle center. Your radius, name, and alert settings will be preserved.</p>
+        <div class="map-drawing-actions">
+          <button type="button" id="geofenceCirclePickCancel">Cancel</button>
+        </div>
+      </div>
       <div class="map-topbar" role="region" aria-label="Map search and navigation">
         <button class="map-menu-toggle" id="mapMenuButton" type="button" aria-label="Open navigation drawer" title="Open navigation drawer" aria-expanded="false" aria-controls="detailsPanel" aria-keyshortcuts="D">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -359,6 +366,7 @@
               <input id="geofenceLatitudeInput" type="number" min="-90" max="90" step="any" required>
               <input id="geofenceLongitudeInput" type="number" min="-180" max="180" step="any" required>
             </div>
+            <button type="button" class="secondary-button" id="geofencePickCenterButton">Pick center on map</button>
             <label for="geofenceRadiusInput">Radius <span class="input-suffix">metres</span></label>
             <input id="geofenceRadiusInput" type="number" min="10" max="100000" step="1" value="300" required>
             <p class="settings-hint">Crowdsourced tag locations can jump between sightings. Start with a generous radius and adjust after reviewing visits.</p>

@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.17.0] - 2027-01-02
+
+- Added a map-based circle-center picker to the geofence editor, following the click-to-place workflow supported by TagLogger and Airpinpoint.
+- Preserved the unsaved zone name, radius, and alert settings while switching between the editor and map; cancel returns without changing the center.
+- Kept circle picking mutually exclusive with temporary map pinpoint and existing polygon/route drawing.
+- Added browser-side regression checks; no backend, storage, tracker, or geofence-evaluation behavior changed.
+
 ## [1.16.0] - 2027-01-02
 
 - Added a View on map action to each saved geofence card; it fits the map to circle, polygon, or route-corridor bounds and opens the zone popup.

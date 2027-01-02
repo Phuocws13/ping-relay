@@ -30,6 +30,7 @@
   let loadedGeofences = [];
   let geofenceDraftVertices = [];
   let geofenceDrawing = null;
+  let geofenceCirclePickMode = false;
   let loadedGeofenceVisits = [];
   let geofenceVisitsTrackerId = "";
   let selectedTrackerId = storageGet("localStorage", "pingrelay_active_tracker") || "";
@@ -140,6 +141,8 @@
     $("geofenceList").innerHTML = "";
     $("geofenceOverlay").classList.add("hidden");
     stopGeofenceDrawing(false);
+    stopGeofenceCirclePick(false);
+    $("geofenceCirclePickPanel").hidden = true;
     loadedGeofences = [];
     loadedGeofenceVisits = [];
     geofenceDraftVertices = [];
@@ -286,6 +289,19 @@
     map.on("zoomend", updateCorridorMapWidths);
     map.on("zoomend", renderHistoryHeatmap);
     map.on("click", (event) => {
+      if (geofenceCirclePickMode) {
+        const latitude = Number(event.latlng.lat.toFixed(6));
+        const longitude = Number(event.latlng.lng.toFixed(6));
+        $("geofenceLatitudeInput").value = String(latitude);
+        $("geofenceLongitudeInput").value = String(longitude);
+        stopGeofenceCirclePick(true);
+        map.flyTo([latitude, longitude], Math.max(map.getZoom(), defaultMapZoom), {
+          animate: true,
+          duration: 0.6
+        });
+        showToast("Circle center selected. Review the radius and settings, then save.", "success");
+        return;
+      }
       if (!pinpointMode || geofenceDrawing) return;
       pinpointMapLocation(event.latlng.lat, event.latlng.lng, "Dropped map pin");
     });
@@ -548,8 +564,8 @@
   }
 
   function setPinpointMode(enabled) {
-    if (enabled && geofenceDrawing) {
-      showToast("Finish or cancel the geofence drawing before dropping a map pin.", "error");
+    if (enabled && (geofenceDrawing || geofenceCirclePickMode)) {
+      showToast("Finish the active geofence map action before dropping a separate pin.", "error");
       return;
     }
     pinpointMode = Boolean(enabled);
@@ -1307,6 +1323,39 @@
     showToast("Visit report exported without coordinates.", "success");
   }
 
+  function stopGeofenceCirclePick(returnToEditor = false) {
+    if (!geofenceCirclePickMode) return;
+    geofenceCirclePickMode = false;
+    $("geofenceCirclePickPanel").hidden = true;
+    if (map) map.getContainer().style.cursor = pinpointMode ? "crosshair" : "";
+    if (returnToEditor) $("geofenceOverlay").classList.remove("hidden");
+  }
+
+  function beginGeofenceCirclePick() {
+    if (!map || !window.L) {
+      $("geofenceError").textContent = "The map is not ready yet. Try again after it loads.";
+      return;
+    }
+    if ($("geofenceShapeInput").value !== "circle") return;
+    if (geofenceDrawing) {
+      showToast("Finish or cancel the current boundary drawing first.", "error");
+      return;
+    }
+
+    setPinpointMode(false);
+    geofenceCirclePickMode = true;
+    $("geofenceOverlay").classList.add("hidden");
+    $("geofenceCirclePickPanel").hidden = false;
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      setDrawerOpen(false, false);
+      window.setTimeout(() => {
+        if (map && geofenceCirclePickMode) map.invalidateSize();
+      }, 320);
+    }
+    map.getContainer().style.cursor = "crosshair";
+    showToast("Click the map once to set the circle center. Your other zone settings will be preserved.");
+  }
+
   function updateGeofenceShapeFields() {
     const shape = $("geofenceShapeInput").value;
     const circle = shape === "circle";
@@ -2012,6 +2061,11 @@
     }
   });
   $("geofenceShapeInput").addEventListener("change", updateGeofenceShapeFields);
+  $("geofencePickCenterButton").addEventListener("click", beginGeofenceCirclePick);
+  $("geofenceCirclePickCancel").addEventListener("click", () => {
+    stopGeofenceCirclePick(true);
+    showToast("Map selection cancelled. Your geofence settings are unchanged.");
+  });
   $("geofenceDwellInput").addEventListener("change", updateGeofenceDwellFields);
   $("geofenceDrawPolygon").addEventListener("click", beginGeofenceDrawing);
   $("geofenceDrawingUndo").addEventListener("click", () => {
