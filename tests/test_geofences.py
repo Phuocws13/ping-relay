@@ -373,6 +373,35 @@ class GeofenceTests(unittest.TestCase):
             deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
             send.assert_called_once()
 
+    def test_dwell_email_is_specific_and_remains_opt_in(self):
+        from unittest.mock import patch
+        import logging
+
+        zone = validate_geofence(circle(email_enabled=True, dwell_enabled=True, dwell_minutes=20))
+        config = {
+            "email": {
+                "sender": "sender@example.com",
+                "recipients": ["recipient@example.com"],
+            }
+        }
+        event = {
+            "event": "dwell",
+            "tracker_name": "Tracker",
+            "geofence_name": "Home",
+            "timestamp": "2027-01-01T00:20:00+00:00",
+            "duration_minutes": 20,
+        }
+        message = build_geofence_email(event, config)
+        self.assertIn("is still outside the geofence 'Home'", message.get_content())
+        self.assertIn("Outside state observed across fresh reports for 20 minute(s).", message.get_content())
+        with patch("ping_relay.geofences.send_message") as send:
+            zone["dwell_enabled"] = False
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_not_called()
+            zone["dwell_enabled"] = True
+            deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+            send.assert_called_once()
+
     def test_zone_removal_clears_only_matching_zone_state(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "state.json"
