@@ -1519,3 +1519,8 @@ button, input, textarea, select {
 @media (min-width:560px) {
   .history-insight-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+
+
+/* TagLogger-style point metadata in the history list. */
+.history-point-meta { margin-top:2px; color:#64748b; font-size:10px; line-height:1.35; }
+:root[data-theme="dark"] .history-point-meta { color:#aab8ca; }
