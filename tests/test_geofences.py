@@ -430,6 +430,37 @@ class GeofenceTests(unittest.TestCase):
             deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
             send.assert_called_once()
 
+    def test_route_alerts_use_route_specific_language(self):
+        from unittest.mock import patch
+        import logging
+
+        zone = validate_geofence(corridor(email_enabled=True, dwell_enabled=True, dwell_minutes=20))
+        config = {
+            "email": {
+                "sender": "sender@example.com",
+                "recipients": ["recipient@example.com"],
+            }
+        }
+        cases = (
+            ("entry", "back on the route"),
+            ("exit", "left the route"),
+            ("dwell", "is still off the route"),
+        )
+        with patch("ping_relay.geofences.send_message") as send:
+            for event_type, expected in cases:
+                event = {
+                    "event": event_type,
+                    "tracker_name": "Tracker",
+                    "geofence_name": "Commute",
+                    "timestamp": "2027-01-01T00:20:00+00:00",
+                    "duration_minutes": 20 if event_type == "dwell" else None,
+                }
+                deliver_geofence_alert(event, zone, config, logging.getLogger("test"))
+                message = send.call_args.args[0]
+                self.assertIn(expected, message.get_content())
+                self.assertIn(expected, str(message["Subject"]))
+            self.assertEqual(send.call_count, 3)
+
     def test_zone_removal_clears_only_matching_zone_state(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "state.json"
