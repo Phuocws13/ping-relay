@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here.
 
+## [1.18.0] - 2027-01-02
+
+- Added a tracker-, zone-, and date-filtered geofence event log for entry, exit, and dwell events, using the existing local 30-day event store.
+- The dashboard shows the newest 100 matching events; a separate CSV download includes every matching retained event, with spreadsheet-safe text fields and no coordinates.
+- Reused the visit report's date and zone filters; no new storage, tracker polling, notification channel, dependency, or external service was added.
+- Added event-query, CSV-export, privacy, and dashboard-wiring regression tests.
+
 ## [1.17.0] - 2027-01-02
 
 - Added a map-based circle-center picker to the geofence editor, following the click-to-place workflow supported by TagLogger and Airpinpoint.

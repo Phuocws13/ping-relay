@@ -88,7 +88,29 @@ def export_geofences_csv(zones: list[dict[str, Any]]) -> str:
     return output.getvalue()
 
 
-def _boolean(value: str | None, field: str, default: bool) -> bool:
+
+def export_geofence_events_csv(events: list[dict[str, Any]]) -> str:
+    """Export retained geofence events without coordinates or location reports."""
+    if not isinstance(events, list) or len(events) > 5000:
+        raise GeofenceExchangeError("A maximum of 5000 geofence events can be exported at once")
+    output = io.StringIO(newline="")
+    columns = ("Tracker", "Zone", "Event", "Timestamp", "Duration minutes")
+    writer = csv.DictWriter(output, fieldnames=columns, lineterminator="\r\n")
+    writer.writeheader()
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        writer.writerow({
+            "Tracker": _spreadsheet_safe_name(event.get("tracker_name")),
+            "Zone": _spreadsheet_safe_name(event.get("geofence_name")),
+            "Event": _spreadsheet_safe_name(event.get("event")),
+            "Timestamp": _spreadsheet_safe_name(event.get("timestamp")),
+            "Duration minutes": event.get("duration_minutes") if event.get("duration_minutes") is not None else "",
+        })
+    return output.getvalue()
+
+
+def _boolean(value: str | None, field: str, default: bool) -> bool
     if value is None or not value.strip():
         return default
     normalized = value.strip().lower()

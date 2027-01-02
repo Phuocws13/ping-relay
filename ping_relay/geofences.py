@@ -604,6 +604,32 @@ def geofence_visits(state_path: Path, tracker_id: str, geofence_id: str | None =
     return result
 
 
+def geofence_events(state_path: Path, tracker_id: str, geofence_id: str | None = None,
+                    start_time: datetime | None = None, end_time: datetime | None = None) -> list[dict[str, Any]]:
+    """Return all retained events for one tracker, optionally filtered by zone and time."""
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    events = document.get("events", [])
+    if not isinstance(events, list):
+        raise GeofenceError("Stored geofence events have an invalid structure")
+    start = start_time.astimezone(timezone.utc) if start_time else None
+    end = end_time.astimezone(timezone.utc) if end_time else None
+    result: list[dict[str, Any]] = []
+    for event in events:
+        if not isinstance(event, dict) or event.get("tracker_id") != tracker_id:
+            continue
+        if geofence_id and event.get("geofence_id") != geofence_id:
+            continue
+        occurred_at = _aware_time(event.get("timestamp"))
+        if occurred_at is None or (start and occurred_at < start) or (end and occurred_at >= end):
+            continue
+        result.append(dict(event))
+    result.sort(
+        key=lambda item: _aware_time(item.get("timestamp")) or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )
+    return result
+
+
 def recent_geofence_events(state_path: Path, tracker_id: str,
                            geofence_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
     document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})

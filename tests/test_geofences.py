@@ -12,6 +12,7 @@ from ping_relay.geofences import (
     deliver_geofence_alert,
     evaluate_geofences,
     geofence_contains,
+    geofence_events,
     geofence_state_summary,
     geofence_visits,
     load_geofences,
@@ -471,6 +472,34 @@ class GeofenceTests(unittest.TestCase):
             summary = geofence_state_summary(path, zones, "default")
             self.assertNotIn("home", summary)
             self.assertIn("work", summary)
+
+
+    def test_geofence_events_filter_tracker_zone_and_date_and_sort_newest_first(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            document = {
+                "schema": 1,
+                "states": {},
+                "visits": [],
+                "events": [
+                    {"tracker_id": "default", "geofence_id": "home", "event": "entry", "timestamp": "2027-01-01T00:00:00+00:00"},
+                    {"tracker_id": "default", "geofence_id": "home", "event": "exit", "timestamp": "2027-01-01T00:30:00+00:00"},
+                    {"tracker_id": "default", "geofence_id": "yard", "event": "dwell", "timestamp": "2027-01-01T00:40:00+00:00"},
+                    {"tracker_id": "other", "geofence_id": "home", "event": "entry", "timestamp": "2027-01-01T00:45:00+00:00"},
+                    {"tracker_id": "default", "geofence_id": "home", "event": "entry", "timestamp": "2027-01-01T01:00:00+00:00"},
+                    {"tracker_id": "default", "geofence_id": "home", "event": "dwell", "timestamp": "not-a-time"},
+                ],
+            }
+            path.write_text(json.dumps(document), encoding="utf-8")
+            start = datetime(2027, 1, 1, 0, 15, tzinfo=timezone.utc)
+            end = datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)
+            filtered = geofence_events(path, "default", "home", start, end)
+            self.assertEqual([item["event"] for item in filtered], ["exit"])
+            all_events = geofence_events(path, "default")
+            self.assertEqual(
+                [(item["geofence_id"], item["event"]) for item in all_events],
+                [("yard", "dwell"), ("home", "exit"), ("home", "entry")],
+            )
 
 
 if __name__ == "__main__":

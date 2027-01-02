@@ -2,6 +2,7 @@ import unittest
 
 from ping_relay.geofence_exchange import (
     GeofenceExchangeError,
+    export_geofence_events_csv,
     export_geofences_csv,
     import_geofences_csv,
 )
@@ -119,6 +120,26 @@ class GeofenceExchangeTests(unittest.TestCase):
         self.assertIn("'=1+1", csv_text)
         imported = import_geofences_csv(csv_text, "default")
         self.assertEqual(imported[0]["name"], "=1+1")
+
+
+    def test_event_export_is_spreadsheet_safe_and_contains_no_coordinates(self):
+        events = [{
+            "tracker_name": "=Tracker",
+            "geofence_name": "+Home",
+            "event": "@entry",
+            "timestamp": "2027-01-02T02:00:00+00:00",
+            "duration_minutes": 15,
+            "latitude": 10.0,
+            "longitude": 106.0,
+        }]
+        csv_text = export_geofence_events_csv(events)
+        self.assertIn("'=Tracker", csv_text)
+        self.assertIn("'+Home", csv_text)
+        self.assertIn("'@entry", csv_text)
+        self.assertIn("Duration minutes", csv_text)
+        self.assertNotIn("latitude", csv_text.lower())
+        self.assertNotIn("longitude", csv_text.lower())
+        self.assertNotIn("10.0", csv_text)
 
 
 if __name__ == "__main__":
