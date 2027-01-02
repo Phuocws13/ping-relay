@@ -64,6 +64,18 @@ class GeofenceExchangeTests(unittest.TestCase):
         self.assertEqual(imported[0]["type"], "polygon")
         self.assertEqual(imported[0]["vertices"][0], {"latitude": 10.0, "longitude": 106.0})
 
+    def test_camel_case_fields_and_json_center_are_accepted(self):
+        source = (
+            "name,type,center,radiusMeters,onEntry,onExit,emailEnabled,dwellEnabled,dwellMinutes\n"
+            'Home,circle,"{""lat"":10,""lng"":106}",300,true,false,true,false,\n'
+        )
+        imported = import_geofences_csv(source, "default")
+        self.assertEqual(imported[0]["center"], {"latitude": 10.0, "longitude": 106.0})
+        self.assertEqual(imported[0]["radius_meters"], 300)
+        self.assertTrue(imported[0]["notify_on_entry"])
+        self.assertFalse(imported[0]["notify_on_exit"])
+        self.assertTrue(imported[0]["email_enabled"])
+
     def test_import_is_all_or_nothing_and_reports_row_number(self):
         source = (
             "name,shape,latitude,longitude,radius_meters\n"
