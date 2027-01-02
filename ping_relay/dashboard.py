@@ -4,7 +4,9 @@ import base64
 import copy
 import hashlib
 import hmac
+import html
 import ipaddress
+import socket
 import json
 import logging
 import os
@@ -445,7 +447,7 @@ def _dashboard_settings_document(config: dict[str, Any]) -> dict[str, Any]:
         "history_enabled": bool(dashboard.get("history_enabled", False)),
         "history_retention_days": int(dashboard.get("history_retention_days", 7)),
         "recipients": list(config["email"].get("recipients", [])),
-        "subject": str(config["email"].get("subject", "PingRelay Location — {device_name}")),
+        "subject": str(config["email"].get("subject", "Ping-relay Location — {device_name}")),
     }
     per_tracker: dict[str, dict[str, Any]] = {}
     for entry in list_trackers(config, include_disabled=True):
@@ -478,7 +480,7 @@ def _public_settings(config: dict[str, Any], tracker_id: str | None = None) -> d
         "history_retention_days": int(dashboard.get("history_retention_days", 7)),
         "sender": str(email.get("sender", "")),
         "recipients": list(email.get("recipients", [])),
-        "subject": str(email.get("subject", "PingRelay Location — {device_name}")),
+        "subject": str(email.get("subject", "Ping-relay Location — {device_name}")),
     }
 
 
@@ -592,7 +594,7 @@ def _validate_settings_update(
         if any(item not in {"device_name", "test_prefix"} for item in placeholders) or value.count("{") != len(placeholders) or value.count("}") != len(placeholders):
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only")
         try:
-            value.format(device_name="PingRelay", test_prefix="")
+            value.format(device_name="Ping-relay", test_prefix="")
         except (KeyError, ValueError) as exc:
             raise ValueError("Subject may use {device_name} and {test_prefix} placeholders only") from exc
         updated["email"]["subject"] = value.strip()
@@ -748,11 +750,11 @@ def _backup_collection_worker(
                         retention_count=int(settings.get("retention_count", 7)),
                     )
                     logger.info(
-                        "Automatic PingRelay backup created and verified (%s, %d file(s))",
+                        "Automatic Ping-relay backup created and verified (%s, %d file(s))",
                         result["file"], result["file_count"],
                     )
             except Exception:
-                logger.exception("Automatic PingRelay backup failed; the service will continue")
+                logger.exception("Automatic Ping-relay backup failed; the service will continue")
                 wait_seconds = min(wait_seconds, 15 * 60)
         if stop_event.wait(timeout=wait_seconds):
             break
@@ -879,11 +881,11 @@ def _diagnostics_snapshot(
         elif bind_ip.version == 4 and bind_ip in ipaddress.ip_network("100.64.0.0/10"):
             bind_scope = "Tailscale IPv4 address"
             network_state = "tailscale_configured"
-            network_detail = "The dashboard is bound to a Tailscale-range address. PingRelay does not query tailscaled, so daemon connectivity is not verified here."
+            network_detail = "The dashboard is bound to a Tailscale-range address. Ping-relay does not query tailscaled, so daemon connectivity is not verified here."
         else:
             bind_scope = "Specific network interface"
             network_state = "private_interface"
-            network_detail = "A specific interface is configured. Tailscale daemon status is not checked by PingRelay."
+            network_detail = "A specific interface is configured. Tailscale daemon status is not checked by Ping-relay."
     except ValueError:
         bind_scope = "Invalid bind address"
         network_state = "warning"
@@ -996,14 +998,11 @@ def run_dashboard(
     token = (os.getenv("PINGRELAY_API_TOKEN", "") or os.getenv("FTRACK_WEBHOOK_TOKEN", "")).strip()
     if len(token) < 32:
         raise DashboardConfigurationError("Set PINGRELAY_API_TOKEN in .env (or retain FTRACK_WEBHOOK_TOKEN as a legacy fallback)")
-    dashboard_username = os.getenv("PINGRELAY_USERNAME", "").strip()
     dashboard_password_hash = os.getenv("PINGRELAY_PASSWORD_HASH", "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", dashboard_username):
-        raise DashboardConfigurationError("Configure PINGRELAY_USERNAME with ./ping-relay setup-login")
     try:
         _decode_dashboard_password_hash(dashboard_password_hash)
     except ValueError as exc:
-        raise DashboardConfigurationError("Configure the dashboard username/password with ./ping-relay setup-login") from exc
+        raise DashboardConfigurationError("Configure the dashboard password with ./ping-relay setup-login") from exc
 
     bind = str(settings.get("bind", "127.0.0.1"))
     port = int(settings.get("port", 8787))
@@ -1017,7 +1016,7 @@ def run_dashboard(
     config = _load_dashboard_settings(config, settings_path, logger)
     # Migrate only the former built-in default; preserve any user-customized subject.
     if config["email"].get("subject") == "FineTrack Location — {device_name}":
-        config["email"]["subject"] = "PingRelay Location — {device_name}"
+        config["email"]["subject"] = "Ping-relay Location — {device_name}"
     history_stop = threading.Event()
     history_wakeup = threading.Event()
     backup_stop = threading.Event()
@@ -1044,7 +1043,7 @@ def run_dashboard(
     static_root = Path(__file__).resolve().parents[1] / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = f"PingRelay/{__version__}"
+        server_version = f"Ping-relay/{__version__}"
         sys_version = ""
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -1157,9 +1156,8 @@ def run_dashboard(
             if not isinstance(payload, dict):
                 self._reply(400, {"ok": False, "error": "invalid_credentials"})
                 return
-            username = payload.get("username", "")
             password = payload.get("password", "")
-            if not isinstance(username, str) or not isinstance(password, str) or len(username) > 40 or len(password) > 1024:
+            if not isinstance(password, str) or len(password) > 1024:
                 self._reply(400, {"ok": False, "error": "invalid_credentials"})
                 return
 
@@ -1174,10 +1172,8 @@ def run_dashboard(
                                 {"Retry-After": str(retry_after)})
                     return
 
-                # Always perform the password derivation, even for an unknown username.
                 password_ok = verify_dashboard_password(password, dashboard_password_hash)
-                username_ok = hmac.compare_digest(username.encode("utf-8"), dashboard_username.encode("utf-8"))
-                if not (password_ok and username_ok):
+                if not password_ok:
                     attempts.append(now)
                     shared["login_failures"][client_ip] = attempts
                     if len(shared["login_failures"]) > 128:
@@ -1196,13 +1192,13 @@ def run_dashboard(
                         shared["sessions"].pop(key, None)
                 raw_session = secrets.token_urlsafe(32)
                 session_key = hashlib.sha256(raw_session.encode("utf-8")).hexdigest()
-                shared["sessions"][session_key] = {"username": dashboard_username, "created": now, "last_seen": now}
+                shared["sessions"][session_key] = {"username": "dashboard", "created": now, "last_seen": now}
                 while len(shared["sessions"]) > 64:
                     oldest = min(shared["sessions"], key=lambda key: shared["sessions"][key]["last_seen"])
                     shared["sessions"].pop(oldest, None)
 
             cookie_value = f"{_SESSION_COOKIE}={raw_session}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_MAX_SECONDS}"
-            self._reply(200, {"ok": True, "username": dashboard_username, "expires_in": _SESSION_MAX_SECONDS},
+            self._reply(200, {"ok": True, "expires_in": _SESSION_MAX_SECONDS},
                         {"Set-Cookie": cookie_value})
 
         def _logout(self) -> None:
@@ -1234,6 +1230,9 @@ def run_dashboard(
             except OSError:
                 self._reply(404, {"ok": False, "error": "asset_not_found"})
                 return
+            if path.name == "index.html":
+                hostname = html.escape(socket.gethostname())
+                body = body.replace(b"__PINGRELAY_HOSTNAME__", hostname.encode("utf-8"))
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -1692,7 +1691,7 @@ def run_dashboard(
                         shared["config"] = updated
                         shared["history_wakeup"].set()
                         settings_result = _public_settings(updated, requested_tracker)
-                    logger.info("PingRelay dashboard settings updated for tracker %s", settings_result["tracker_id"])
+                    logger.info("Ping-relay dashboard settings updated for tracker %s", settings_result["tracker_id"])
                     self._reply(200, {"ok": True, "settings": settings_result})
                 except (ValueError, OSError) as exc:
                     self._reply(400, {"ok": False, "error": str(exc)[:200]})
@@ -1741,7 +1740,7 @@ def run_dashboard(
                     })
                 except OSError:
                     logger.exception("Could not record manual location refresh")
-                logger.info("PingRelay tracker %s manually refreshed (state=%s)", selected["id"], status.get("state"))
+                logger.info("Ping-relay tracker %s manually refreshed (state=%s)", selected["id"], status.get("state"))
                 status_payload["refresh_mode"] = "provider_refresh"
                 self._reply(200, status_payload)
                 return
@@ -1791,7 +1790,7 @@ def run_dashboard(
                     shared, timestamp, "sent",
                     f"{selected['name']} delivered to {len(current_config['email'].get('recipients', []))} configured recipient(s).",
                 )
-                logger.info("PingRelay dashboard-triggered location email sent for tracker %s", selected["id"])
+                logger.info("Ping-relay dashboard-triggered location email sent for tracker %s", selected["id"])
                 self._reply(200, {"ok": True, "message": "Location email sent successfully for " + selected["name"]})
             except LocationError as exc:
                 failed_at = datetime.now(ZoneInfo(str(current_config.get("timezone", "Asia/Ho_Chi_Minh")))).isoformat()
@@ -1842,15 +1841,15 @@ def run_dashboard(
     with shared["lock"]:
         shared["backup_thread"] = backup_thread
     backup_thread.start()
-    logger.info("PingRelay background location-history collector started")
-    logger.info("PingRelay automatic backup worker started")
-    logger.info("PingRelay private dashboard listening on %s:%d", bind, port)
-    print(f"PingRelay private dashboard listening on http://{bind}:{port}/")
-    print("Dashboard login uses username/password sessions; bearer authentication remains available for API integrations.")
+    logger.info("Ping-relay background location-history collector started")
+    logger.info("Ping-relay automatic backup worker started")
+    logger.info("Ping-relay private dashboard listening on %s:%d", bind, port)
+    print(f"Ping-relay private dashboard listening on http://{bind}:{port}/")
+    print("Dashboard login uses password-only sessions; bearer authentication remains available for API integrations.")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
-        print("Stopping PingRelay dashboard...")
+        print("Stopping Ping-relay dashboard...")
     finally:
         history_stop.set()
         history_wakeup.set()

@@ -494,7 +494,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
     def test_dashboard_shell_starts_hidden_and_inert(self):
         self.assertIn('id="appShell" hidden inert aria-hidden="true"', self.html)
         self.assertIn('class="overlay auth-screen" id="unlockOverlay"', self.html)
-        self.assertIn("Your location, settings, and activity stay hidden until sign-in succeeds.", self.html)
+        self.assertNotIn("Your location, settings, and activity stay hidden until sign-in succeeds.", self.html)
         self.assertNotIn("2 configured", self.html)
 
     def test_location_history_controls_exist_and_default_off(self):
@@ -565,6 +565,40 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('"authenticated": bool(username)', self.server)
         self.assertNotIn('"authenticated": bool(username), "username": username', self.server)
 
+
+
+    def test_password_only_login_and_project_branding(self):
+        self.assertIn("<title>Ping-relay __PINGRELAY_HOSTNAME__</title>", self.html)
+        self.assertIn('id="unlockTitle">Ping-<strong>relay</strong>', self.html)
+        self.assertIn('id="passwordInput"', self.html)
+        self.assertIn("<strong>Log in</strong>", self.html)
+        self.assertIn('href="https://github.com/Phuocws13/ping-relay"', self.html)
+        self.assertNotIn("usernameInput", self.html)
+        for obsolete in ("Welcome back", "PRIVATE LOCATION DASHBOARD",
+                         "Private access · Authenticated session required",
+                         "Unlock your private dashboard",
+                         "Your location, settings, and activity stay hidden"):
+            self.assertNotIn(obsolete, self.html)
+        self.assertIn('body: JSON.stringify({ password })', self.javascript)
+        self.assertNotIn("usernameInput", self.javascript)
+        self.assertIn('window.setTimeout(() => $("passwordInput").focus(), 0)', self.javascript)
+        self.assertIn('password = payload.get("password", "")', self.server)
+        self.assertNotIn("username_ok", self.server)
+        serve_start = self.server.index("def _serve_file(self, path: Path, content_type: str) -> None:")
+        get_start = self.server.index("def do_GET(self) -> None:", serve_start)
+        self.assertIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[serve_start:get_start])
+        self.assertNotIn('body = body.replace(b"__PINGRELAY_HOSTNAME__"', self.server[:serve_start])
+
+    def test_sidebar_navigation_and_search_layout(self):
+        self.assertIn('class="map-categories sidebar-navigation"', self.html)
+        self.assertLess(self.html.index('class="map-categories sidebar-navigation"'),
+                        self.html.index('class="sidebar-scroll"'))
+        map_markup = self.html[self.html.index('<main class="map-panel">'):]
+        self.assertNotIn('class="map-categories"', map_markup)
+        self.assertIn('placeholder="Search places or coordinates"', self.html)
+        self.assertIn(".sidebar-navigation", self.css)
+        self.assertIn(".map-search { flex:1 1 360px; width:auto; min-width:0;", self.css)
+        self.assertIn('button.blur()', self.javascript)
 
     def test_map_workspace_has_compact_navigation_and_coordinate_search(self):
         self.assertNotIn('class="map-rail"', self.html)
@@ -760,7 +794,7 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
 
     def test_corridor_dwell_and_google_maps_pinpoint_controls_are_wired(self):
         self.assertIn('id="mapPinButton"', self.html)
-        self.assertIn('placeholder="Search a place or coordinates"', self.html)
+        self.assertIn('placeholder="Search places or coordinates"', self.html)
         self.assertIn("function pinpointMapLocation(", self.javascript)
         self.assertIn("function googleMapsSearchUrl(query)", self.javascript)
         self.assertIn("window.open(googleMapsSearchUrl(query)", self.javascript)
