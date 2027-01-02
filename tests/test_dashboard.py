@@ -593,6 +593,19 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         # This dot reports tracker-location state, not Ping-relay service health.
         self.assertIn('id="deviceDot"', self.html)
 
+    def test_service_icon_rechecks_reachability_after_network_changes(self):
+        self.assertIn('window.addEventListener("offline", probeServiceConnection);', self.javascript)
+        self.assertIn('window.addEventListener("online", probeServiceConnection);', self.javascript)
+        probe_start = self.javascript.index("async function probeServiceConnection()")
+        probe_end = self.javascript.index("function loadMapLibrary()", probe_start)
+        probe_code = self.javascript[probe_start:probe_end]
+        self.assertIn("if (!authenticated || connectionProbeInProgress) return;", probe_code)
+        self.assertIn('await api("/api/status");', probe_code)
+        self.assertIn("connectionProbeInProgress = true;", probe_code)
+        self.assertIn("connectionProbeInProgress = false;", probe_code)
+        self.assertIn('document.addEventListener("visibilitychange"', self.javascript)
+        self.assertIn("if (!document.hidden && authenticated) refreshDashboard(false, false);", self.javascript)
+
     def test_password_only_login_and_project_branding(self):
         self.assertIn("<title>Ping-relay __PINGRELAY_HOSTNAME__</title>", self.html)
         self.assertIn('id="unlockTitle">Ping-<strong>relay</strong>', self.html)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0] - 2027-01-02
+
+- Recheck Ping-relay service reachability after browser online/offline events, using the authenticated status endpoint rather than the browser's generic network flag.
+- Prevent overlapping connectivity probes and preserve the existing tab-resume refresh behavior.
+- Added regression coverage for network-change probes.
+
+
 ## [1.23.2] - 2027-01-02
 
 - Removed the footer's "Ping-relay online · Email ready" service text and its separate status dot.

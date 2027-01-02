@@ -50,6 +50,7 @@
   let satelliteFallbackNoticeShown = false;
   let refreshTimer = null;
   let refreshInProgress = false;
+  let connectionProbeInProgress = false;
   let toastTimer = null;
   let historyEntries = [];
   let historyTotalCount = 0;
@@ -239,6 +240,19 @@
       throw error;
     }
     return payload;
+  }
+
+  async function probeServiceConnection() {
+    if (!authenticated || connectionProbeInProgress) return;
+    connectionProbeInProgress = true;
+    try {
+      // Verify the Pi directly; navigator.onLine alone cannot distinguish LAN access.
+      await api("/api/status");
+    } catch {
+      // The API wrapper updates the brand mark from the actual fetch result.
+    } finally {
+      connectionProbeInProgress = false;
+    }
   }
 
   function loadMapLibrary() {
@@ -2429,6 +2443,9 @@
       button.textContent = "Save changes";
     }
   });
+
+  window.addEventListener("offline", probeServiceConnection);
+  window.addEventListener("online", probeServiceConnection);
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && authenticated) refreshDashboard(false, false);
