@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.2] - 2027-01-02
+
+- Removed the footer's "Ping-relay online · Email ready" service text and its separate status dot.
+- The Ping-relay brand icon now reflects dashboard service reachability: neutral before the first check, green after a successful API check, and red when the Raspberry Pi cannot be reached.
+- Kept the tracker-location indicator separate because it represents location-report state, not service health.
+
+
 ## [1.23.1] - 2027-01-02
 
 - Fixed the map search bar label appearing as visible, wrapped text beside the placeholder. The input now carries its full accessible name directly through `aria-label`.

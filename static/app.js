@@ -99,9 +99,13 @@
     showToast(successMessage, "success");
   }
 
-  function setConnection(online, message) {
-    $("serviceDot").className = `status-dot ${online ? "status-online" : "status-offline"}`;
-    $("serviceStatus").textContent = message;
+  function setConnection(online) {
+    const brandMark = $("serviceBrandMark");
+    if (!brandMark) return;
+    const state = online ? "online" : "offline";
+    brandMark.dataset.serviceStatus = state;
+    brandMark.title = online ? "Ping-relay service online" : "Ping-relay service unreachable";
+    brandMark.setAttribute("aria-label", brandMark.title);
   }
 
   function lockDashboard(message = "Sign in to access your private dashboard.", notifyServer = true) {
@@ -126,7 +130,6 @@
     $("unlockError").textContent = message;
     $("passwordInput").value = "";
     $("unlockOverlay").classList.remove("hidden");
-    setConnection(false, "Dashboard locked");
     window.setTimeout(() => $("passwordInput").focus(), 0);
 
     setDrawerOpen(false, false);
@@ -1721,7 +1724,7 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
+      setConnection(true);
       if (status.refresh_seconds) configureAutoRefresh(status.refresh_seconds);
       if (manual) {
         const report = status.location?.report;
@@ -1737,7 +1740,7 @@
       }
     } catch (error) {
       if (error.message !== "Unauthorized" && showErrors) showToast(error.message, "error");
-      if (error.message !== "Unauthorized") setConnection(false, "Cannot reach Raspberry Pi");
+      if (error.message !== "Unauthorized") setConnection(false);
     } finally {
       refreshInProgress = false;
       if (manual && refreshButton) {
@@ -1992,7 +1995,7 @@
       renderHistory(history.events);
       renderLocationHistory(locationHistory);
       renderGeofences(geofenceData);
-      setConnection(true, `Ping-relay online · ${status.smtp_ready ? "Email ready" : "Email needs setup"}`);
+      setConnection(true);
       configureAutoRefresh(status.refresh_seconds || 30);
       resetInactivityTimer();
 
