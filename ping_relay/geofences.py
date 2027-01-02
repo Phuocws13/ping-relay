@@ -647,6 +647,19 @@ def reset_geofence_monitoring_state(state_path: Path, geofence_id: str) -> None:
     _atomic_write(state_path, document)
 
 
+def reset_geofence_dwell_tracking_state(state_path: Path, geofence_id: str) -> None:
+    """Restart only the dwell observation window when its settings change."""
+    document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
+    states = document.get("states", {})
+    if not isinstance(states, dict):
+        raise GeofenceError("Stored geofence state has an invalid structure")
+    for key, state in states.items():
+        if key.endswith("::" + geofence_id) and isinstance(state, dict):
+            state["outside_since"] = None
+            state["dwell_notified_at"] = None
+    _atomic_write(state_path, document)
+
+
 def remove_geofence_state(state_path: Path, geofence_id: str) -> None:
     document = _read_document(state_path, {"schema": 1, "states": {}, "events": [], "visits": []})
     states = document.get("states", {})
