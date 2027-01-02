@@ -173,6 +173,33 @@ class CoreTests(unittest.TestCase):
             self.assertTrue(loaded.location_finished)
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+    def test_location_history_updates_grouped_sighting_metadata_without_duplicate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+            initial = {
+                "device_name": "Tracker", "latitude": 10.0, "longitude": 106.0,
+                "last_reported_at": "2027-01-01T00:00:00+00:00", "source": "Find My",
+                "sample_count": 1,
+            }
+            updated = {
+                **initial,
+                "end_timestamp": "2027-01-01T00:20:00+00:00",
+                "sample_count": 4,
+                "accuracy_meters": 28.0,
+                "battery_status": 2,
+                "location_finished": True,
+            }
+            self.assertEqual(record_location_report(path, initial, now=now), 1)
+            self.assertEqual(record_location_report(path, updated, now=now + timedelta(seconds=30)), 1)
+            entries = read_location_history(path, now=now + timedelta(seconds=30))
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["sample_count"], 4)
+            self.assertEqual(entries[0]["end_timestamp"], "2027-01-01T00:20:00+00:00")
+            self.assertEqual(entries[0]["accuracy_meters"], 28.0)
+            self.assertEqual(entries[0]["battery_status"], 2)
+            self.assertTrue(entries[0]["location_finished"])
+
     def test_location_history_deduplicates_and_expires(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "data" / "location_history.jsonl"
