@@ -38,10 +38,14 @@
   let pinpointMode = false;
   let streetLayer = null;
   let satelliteLayer = null;
+  let satelliteFallbackLayer = null;
   let activeBaseLayer = "street";
   let satelliteTileErrors = 0;
   let satelliteTileHasLoaded = false;
-  let satelliteTileNoticeShown = false;
+  let satelliteFallbackActive = false;
+  let satelliteFallbackTileErrors = 0;
+  let satelliteFallbackHasLoaded = false;
+  let satelliteFallbackNoticeShown = false;
   let refreshTimer = null;
   let refreshInProgress = false;
   let toastTimer = null;
@@ -181,10 +185,14 @@
     pinpointMode = false;
     streetLayer = null;
     satelliteLayer = null;
+    satelliteFallbackLayer = null;
     activeBaseLayer = "street";
     satelliteTileErrors = 0;
     satelliteTileHasLoaded = false;
-    satelliteTileNoticeShown = false;
+    satelliteFallbackActive = false;
+    satelliteFallbackTileErrors = 0;
+    satelliteFallbackHasLoaded = false;
+    satelliteFallbackNoticeShown = false;
     closeMapLayersMenu();
 
     $("unlockError").textContent = message;
@@ -236,6 +244,37 @@
     return mapLibraryPromise;
   }
 
+  function resetSatelliteTileState() {
+    satelliteTileErrors = 0;
+    satelliteTileHasLoaded = false;
+    satelliteFallbackActive = false;
+    satelliteFallbackTileErrors = 0;
+    satelliteFallbackHasLoaded = false;
+    satelliteFallbackNoticeShown = false;
+  }
+
+  function activateSatelliteFallback() {
+    if (activeBaseLayer !== "satellite" || satelliteFallbackActive || !map || !satelliteFallbackLayer) return;
+    satelliteFallbackActive = true;
+    satelliteFallbackTileErrors = 0;
+    satelliteFallbackHasLoaded = false;
+    satelliteFallbackNoticeShown = false;
+    if (satelliteLayer && map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+    satelliteFallbackLayer.addTo(map);
+    updateMapLayerSelection();
+    showToast("Esri imagery is unavailable. Showing lower-detail Sentinel-2 backup imagery.", "", 6500);
+  }
+
+  function restoreStreetAfterSatelliteFailure() {
+    if (activeBaseLayer !== "satellite" || !map || !streetLayer) return;
+    if (satelliteLayer && map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+    if (satelliteFallbackLayer && map.hasLayer(satelliteFallbackLayer)) map.removeLayer(satelliteFallbackLayer);
+    if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+    activeBaseLayer = "street";
+    updateMapLayerSelection();
+    showToast("Satellite imagery providers are unavailable. Street map restored; switch back to Satellite to retry.", "error", 7000);
+  }
+
   function initMap() {
     if (map || !authenticated) return;
     if (!window.L) {
@@ -259,15 +298,34 @@
       maxZoom: 19,
       attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'
     });
+    satelliteFallbackLayer = L.tileLayer.wms("https://tiles.maps.eox.at/map", {
+      layers: "s2cloudless-2024_3857",
+      styles: "",
+      format: "image/jpeg",
+      transparent: false,
+      version: "1.1.1",
+      maxZoom: 19,
+      maxNativeZoom: 14,
+      attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)'
+    });
     satelliteLayer.on("tileload", () => {
       satelliteTileHasLoaded = true;
     });
     satelliteLayer.on("tileerror", () => {
-      if (activeBaseLayer !== "satellite" || satelliteTileHasLoaded || satelliteTileNoticeShown) return;
+      if (activeBaseLayer !== "satellite" || satelliteTileHasLoaded || satelliteFallbackActive) return;
       satelliteTileErrors += 1;
-      if (satelliteTileErrors >= 3) {
-        satelliteTileNoticeShown = true;
-        showToast("Satellite imagery could not be loaded from Esri. Check network access and try again.", "error", 6500);
+      if (satelliteTileErrors >= 3) activateSatelliteFallback();
+    });
+    satelliteFallbackLayer.on("tileload", () => {
+      satelliteFallbackHasLoaded = true;
+    });
+    satelliteFallbackLayer.on("tileerror", () => {
+      if (activeBaseLayer !== "satellite" || !satelliteFallbackActive
+          || satelliteFallbackHasLoaded || satelliteFallbackNoticeShown) return;
+      satelliteFallbackTileErrors += 1;
+      if (satelliteFallbackTileErrors >= 3) {
+        satelliteFallbackNoticeShown = true;
+        restoreStreetAfterSatelliteFailure();
       }
     });
     streetLayer.addTo(map);
@@ -285,7 +343,9 @@
     });
     const button = $("mapLayersButton");
     if (button) {
-      const label = activeBaseLayer === "satellite" ? "Map layer: Satellite" : "Map layer: Street";
+      const label = activeBaseLayer === "satellite"
+        ? (satelliteFallbackActive ? "Map layer: Satellite backup" : "Map layer: Satellite")
+        : "Map layer: Street";
       button.title = label;
       button.setAttribute("aria-label", label + ". Choose map layer");
     }
@@ -299,15 +359,15 @@
   }
 
   function setMapLayer(name) {
-    if (!map || !streetLayer || !satelliteLayer || !["street", "satellite"].includes(name)) return;
-    if (name === "satellite" && activeBaseLayer !== "satellite") {
-      satelliteTileErrors = 0;
-      satelliteTileHasLoaded = false;
-      satelliteTileNoticeShown = false;
-    }
-    const nextLayer = name === "satellite" ? satelliteLayer : streetLayer;
-    const currentLayer = activeBaseLayer === "satellite" ? satelliteLayer : streetLayer;
-    if (currentLayer !== nextLayer && map.hasLayer(currentLayer)) map.removeLayer(currentLayer);
+    if (!map || !streetLayer || !satelliteLayer || !satelliteFallbackLayer
+        || !["street", "satellite"].includes(name)) return;
+    if (name === "satellite" && activeBaseLayer !== "satellite") resetSatelliteTileState();
+    const nextLayer = name === "satellite"
+      ? (satelliteFallbackActive ? satelliteFallbackLayer : satelliteLayer)
+      : streetLayer;
+    [streetLayer, satelliteLayer, satelliteFallbackLayer].forEach((layer) => {
+      if (layer && layer !== nextLayer && map.hasLayer(layer)) map.removeLayer(layer);
+    });
     if (!map.hasLayer(nextLayer)) nextLayer.addTo(map);
     activeBaseLayer = name;
     updateMapLayerSelection();

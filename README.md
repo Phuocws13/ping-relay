@@ -4,7 +4,7 @@
 
 PingRelay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface.
 
-> **Current version: 1.14.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
+> **Current version: 1.15.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. The Apple Find My integration for the selected 45297 / CM816 accessory is **not yet implemented or verified**. Until then, PingRelay reads location reports from a local JSON bridge.
 
 ## Features
 
@@ -13,7 +13,7 @@ PingRelay is a lightweight, self-hosted location reporting dashboard and notific
 - Authenticated Diagnostics panel for process uptime/version, provider adapter and JSON bridge state, local Find My library readiness, SMTP configuration and last delivery, local storage/disk capacity, network bind scope, and history-worker status; it does not expose coordinates or credentials.
 - Light, dark, and system-following themes with a sun/moon indicator, smooth transitions, and reduced-motion-aware animations.
 - Animated settings and confirmation dialogs.
-- Leaflet map with OpenStreetMap street tiles by default and optional Esri World Imagery satellite tiles from Esri's documented `server.arcgisonline.com` endpoint, with current provider attribution that follows the selected layer.
+- Leaflet map with OpenStreetMap street tiles by default and optional Esri World Imagery satellite tiles. If Esri fails before imagery loads, the dashboard automatically tries EOX Sentinel-2 cloudless imagery (lower detail); if that also fails, it restores the street map. Switching Street → Satellite retries Esri, and map attribution follows the active provider. The EOX fallback is intended for non-commercial use and requires its provider attribution.
 - Compact floating map layer, recenter, and zoom controls; mobile tracker-summary peek card and swipe-dismissable details bottom sheet.
 - Map search accepts place names, addresses, or `latitude, longitude` pairs. Place/address searches open Google Maps; coordinate searches place a separate temporary pin in PingRelay. The Pinpoint toolbar tool also lets you click the map to drop a pin and open that exact coordinate in Google Maps. Temporary pins are browser-only and never change tracker reports or location history.
 - Google Maps search links and coordinate copy-to-clipboard. The universal Maps URL flow does not require a Google Maps Platform API key.
