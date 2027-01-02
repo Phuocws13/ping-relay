@@ -582,8 +582,9 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         self.assertIn('id="lockButton"', self.html)
         self.assertIn("function searchMapCoordinates", self.javascript)
         self.assertNotIn("mapSubtitle", self.javascript)
-        self.assertIn("latitude < -90", self.javascript)
-        self.assertIn("longitude > 180", self.javascript)
+        self.assertIn("function pinpointMapLocation(", self.javascript)
+        self.assertIn("lat < -90", self.javascript)
+        self.assertIn("lng > 180", self.javascript)
         self.assertIn("function focusDetailsSection", self.javascript)
 
     def test_map_workspace_uses_a_single_slide_in_details_drawer(self):
