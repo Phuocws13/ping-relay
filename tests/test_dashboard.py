@@ -609,6 +609,9 @@ class DashboardPrivacyMarkupTests(unittest.TestCase):
         map_markup = self.html[self.html.index('<main class="map-panel">'):]
         self.assertNotIn('class="map-categories"', map_markup)
         self.assertIn('placeholder="Search places or coordinates"', self.html)
+        self.assertNotIn('<label class="visually-hidden" for="mapSearchInput">', self.html)
+        self.assertIn('aria-label="Search a place, address, or coordinates"', self.html)
+        self.assertIn(".map-search input { display:block; flex:1 1 0; width:100%; min-width:0;", self.css)
         self.assertIn("function updateMapSearchPlaceholder()", self.javascript)
         self.assertIn('window.matchMedia("(max-width: 480px)")', self.javascript)
         self.assertIn('input.placeholder = compact ? "Search" : "Search places or coordinates";', self.javascript)
