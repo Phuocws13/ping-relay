@@ -4,15 +4,16 @@
 
 Ping-relay is a lightweight, self-hosted location reporting dashboard and notification service designed for a Raspberry Pi Zero 2 W. It provides a private map-first web interface, authenticated remote controls, configurable email notifications, and a location-provider interface. Made with ChatGPT.
 
-> **Current version: 1.27.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. Direct Apple Find My retrieval for the selected 45297 / CM816 accessory is **not implemented or verified**; the active location input remains the local JSON bridge.
+> **Current version: 1.28.0.** The dashboard, email delivery, settings, refresh workflows, and authenticated Diagnostics view are implemented. Direct Apple Find My retrieval for the selected 45297 / CM816 accessory is **not implemented or verified**; the active location input remains the local JSON bridge.
 
-> **Documentation:** [Operations guide](docs/OPERATIONS.md) · [Complete changelog](CHANGELOG.md)
+> **Documentation:** [CLI reference](docs/CLI.md) · [Operations guide](docs/OPERATIONS.md) · [Complete changelog](CHANGELOG.md)
 
-## What's current in 1.27.0
+## What's current in 1.28.0
 
 - **1.26.0 security baseline:** stronger newly generated password hashes, bounded HTTP concurrency and socket timeouts, safer login-file replacement, tighter browser security headers, and restrictive systemd defaults.
 - **1.27.0 performance work:** geofence dashboard summaries use one state-document read; geofence evaluation indexes open visits rather than repeatedly scanning retained visits; duplicate reports avoid unnecessary state-file replacement; and location-history queries stream the source once into a bounded 20,000-line window.
-- **Compatibility preserved:** the release adds no mandatory Python packages and does not change the JSON bridge, email delivery, tracker configuration, authentication flow, or Tailscale/network settings.
+- **1.28.0 CLI overhaul:** grouped `location`, `email`, `auth`, `backup`, and `findmy` command families; command-specific help; `-v`/`--version`; `-c`/`--config`; and backward-compatible legacy command names.
+- **Compatibility preserved:** no mandatory Python packages were added, and the JSON bridge, email delivery, tracker configuration, authentication flow, and Tailscale/network settings remain unchanged.
 
 ## Features
 
@@ -50,6 +51,22 @@ Ping-relay is a lightweight, self-hosted location reporting dashboard and notifi
 - Activity feed records actions and timestamps, not coordinates or map links.
 - CLI maintenance commands and a systemd service template.
 - No mandatory third-party Python runtime packages.
+
+## Command-line interface
+
+Ping-relay uses a grouped, discoverable CLI inspired by Pi-hole's `pihole` command. Start with `./ping-relay --help`, or use `./ping-relay help backup restore` for focused help. The complete command list and compatibility aliases are documented in [the CLI reference](docs/CLI.md).
+
+Common examples:
+
+```bash
+./ping-relay status
+./ping-relay location validate
+./ping-relay email preview
+./ping-relay backup list
+./ping-relay findmy check
+```
+
+Existing hyphenated commands remain supported for scripts and previously installed setups. The CLI does not install packages, modify network configuration, or manage systemd automatically.
 
 ## Architecture
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.28.0] - 2027-01-02
+
+- Reorganized the CLI into Pi-hole-inspired command groups: `location`, `email`, `auth`, `backup`, and `findmy`.
+- Added discoverable root and command-specific help, a friendly no-argument help screen, `help COMMAND`, `version`/`-v`, and `-c/--config` support before or after commands.
+- Preserved the previous hyphenated command names as compatibility forms for existing scripts.
+- Added CLI parser regression tests for grouped commands, aliases, help lookup, global configuration placement, and version output.
+- Added a dedicated CLI reference and updated the README and operations guide.
+
 ## [1.27.0] - 2027-01-02
 
 - Refreshed the README for v1.27.0, corrected the active package version, consolidated release history in this changelog, and added an operations guide for CLI, service, backup, and troubleshooting workflows.
